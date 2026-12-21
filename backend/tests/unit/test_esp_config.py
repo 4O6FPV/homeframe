@@ -357,6 +357,30 @@ def test_long_names_are_cut_and_other_alphabets_bring_their_letters() -> None:
     assert plain["glyphsets"] == ["GF_Latin_Core"]
 
 
+def _tile_label(config: dict, text: str) -> dict:
+    return next(w for w in widgets(page(config), "label") if w["text"] == text)
+
+
+@pytest.mark.parametrize("board", sorted(BOARDS))
+def test_a_name_that_wraps_is_cut_after_two_lines(board: str) -> None:
+    # Reported on a Guition (#286): three lines, the first and last cut in half.
+    long = Controls(lights=(Light("light.a", "BBL X2D Chamber light"), Light("light.b", "Lamp")))
+    config = load(spec(long, model=board))
+    size = BOARDS[board]
+    lay = layout_for(size.width, size.height, controls=True)
+    wrapped = _tile_label(config, "BBL X2D Chamber light")
+    assert wrapped["long_mode"] == "DOT"
+    assert wrapped["height"] == 2 * lay.line_h <= lay.row_h
+    # A short one keeps its own height, so it stays in the middle of the button.
+    assert "height" not in _tile_label(config, "Lamp")
+    assert "height" not in _tile_label(config, "Lights")
+
+
+def test_the_backlight_is_a_setting_not_one_of_the_rooms_lights() -> None:
+    for board in BOARDS:
+        assert load(spec(model=board))["light"][0]["entity_category"] == "config", board
+
+
 def test_text_the_screen_cannot_draw() -> None:
     assert screen_text("  Reading   lamp ") == "Reading lamp"
     assert screen_text("Café “Zoë” – 21°") == "Café “Zoë” – 21°"

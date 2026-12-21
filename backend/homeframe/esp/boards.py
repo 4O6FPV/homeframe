@@ -3,7 +3,7 @@
 Every pin below is copied from a primary source, named beside it; nothing is
 inferred from a similar board. A board whose pins could not be confirmed that
 way is not here (docs/ESP32-SCREENS.md lists what was left out and why).
-Checked against ESPHome 2026.11.3 on 2026-12-12.
+Checked against ESPHome 2026.12.2 on 2026-12-21.
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ class Board:
     height: int
     # The `esp32:` and `psram:` blocks, the buses, the backlight (a light with
     # the id `display_backlight`), the display (id `panel`) and its touchscreen
-    # (id `touch`, without its automations: config.py adds those).
+    # (id `touch`, without its automations: config.py adds those). The backlight
+    # is a setting (`entity_category: config`), so Home Assistant and a room's
+    # "Lights" do not take the screen itself for one of the room's lights.
     esp32: str
     buses: str
     backlight: str
@@ -33,6 +35,8 @@ class Board:
     touchscreen: str
     sources: tuple[Source, ...]
     note: str = ""
+    #: Someone has reported it working on the real board (docs/HARDWARE.md).
+    reported: bool = False
 
 
 _GUITION_4848S040 = Board(
@@ -77,6 +81,7 @@ light:
   - platform: monochromatic
     id: display_backlight
     name: Backlight
+    entity_category: config
     output: backlight_output
     restore_mode: ALWAYS_ON
     default_transition_length: 500ms
@@ -106,6 +111,7 @@ light:
         ),
     ),
     note="Sold with or without a relay module; the relays are not in this config.",
+    reported=True,  # #286, 2026-12-20: installs, and the picture is right
 )
 
 _SUNTON_8048S043C = Board(
@@ -147,6 +153,7 @@ light:
   - platform: monochromatic
     id: display_backlight
     name: Backlight
+    entity_category: config
     output: backlight_output
     restore_mode: ALWAYS_ON
     default_transition_length: 500ms
@@ -237,6 +244,7 @@ light:
   - platform: monochromatic
     id: display_backlight
     name: Backlight
+    entity_category: config
     output: backlight_output
     restore_mode: ALWAYS_ON
     default_transition_length: 500ms
@@ -369,7 +377,6 @@ psram:
 
 esp32_hosted:
   variant: esp32c6
-  active_high: true
   clk_pin: GPIO12
   cmd_pin: GPIO13
   d0_pin: GPIO11
@@ -418,6 +425,7 @@ light:
   - platform: monochromatic
     id: display_backlight
     name: Backlight
+    entity_category: config
     output: backlight_output
     restore_mode: ALWAYS_ON
     default_transition_length: 500ms
@@ -472,4 +480,4 @@ BOARDS: dict[str, Board] = {b.id: b for b in (
     _GUITION_4848S040, _SUNTON_8048S043C, _CYD_ILI9341, _CYD_ST7789, _CYD_ILI9342, _TAB5,
 )}
 #: The ESPHome version the configs were last checked with (scripts/esphome-check.sh).
-ESPHOME_VERSION = "2026.11.3"
+ESPHOME_VERSION = "2026.12.2"

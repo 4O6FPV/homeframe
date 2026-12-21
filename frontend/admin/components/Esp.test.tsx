@@ -33,12 +33,12 @@ function remote(overrides: Partial<EspScreen> = {}): EspScreen {
   return {
     id: 'kitchen-remote', name: 'Kitchen remote', kind: 'esp', model: 'guition_4848s040',
     model_name: BOARDS[0]!.name, width: 480, height: 480, room_id: 'kitchen', board_id: null, locale: null,
-    has_key: true, last_seen: new Date().toISOString(), firmware: 'ESPHome 2026.11.3', rssi: -58,
+    has_key: true, last_seen: new Date().toISOString(), firmware: 'ESPHome 2026.12.2', rssi: -58,
     ...overrides,
   };
 }
 
-const LISTING: EspListing = { screens: [remote()], boards: BOARDS, home_assistant: true, esphome_version: '2026.11.3' };
+const LISTING: EspListing = { screens: [remote()], boards: BOARDS, home_assistant: true, esphome_version: '2026.12.2' };
 const ROOMS = [{ id: 'kitchen', name: 'Kitchen', occupancy_sources: [] }];
 const SUMMARY: EspSummary = {
   home_assistant: true, controls: true, lights: 2, light_tiles: ['Ceiling', 'Counter'], scenes: ['Cooking'],
@@ -73,14 +73,15 @@ describe('Screens → Small touchscreens', () => {
     mocks.espConfig.mockResolvedValue('substitutions:\n  name: homeframe-kitchen-remote\n');
   });
 
-  it('lists each screen with its board, room and health line, and says it is untested', async () => {
+  it('lists each screen with its board, room and health line, and says it is beta and has one layout', async () => {
     page();
     const row = await screen.findByRole('listitem', { name: 'Kitchen remote' });
     expect((row)?.textContent).toContain('Guition ESP32-S3-4848S040');
     expect((row)?.textContent).toContain('Kitchen');
     expect((row)?.textContent).toContain('Wi-Fi -58 dBm');
     expect((row.querySelector('[data-esp-health]'))?.textContent).toContain('Checking in every minute.');
-    expect((screen.getByText(/not yet run on real hardware/))?.textContent).toContain('ESPHome 2026.11.3');
+    expect(screen.getByText(/has been reported working/).textContent).toContain('ESPHome 2026.12.2');
+    expect(screen.getByText(/one fixed layout/)).toBeTruthy();
     const download = within(row).getByRole('link', { name: 'Download config' });
     expect(download.getAttribute('href')).toContain('/api/esp/screens/kitchen-remote/config.yaml?server=');
   });

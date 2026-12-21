@@ -135,7 +135,7 @@ def test_the_screen_asks_for_its_state_and_shows_up_with_its_health(admin_client
 
     with without_session(admin_client) as device:
         url = f"/api/esp/device/{screen_id}/state"
-        headers = {"X-Homeframe-Key": key, "X-RSSI": "-58", "X-Firmware": "ESPHome 2026.11.3"}
+        headers = {"X-Homeframe-Key": key, "X-RSSI": "-58", "X-Firmware": "ESPHome 2026.12.2"}
         answer = device.get(url, headers=headers)
         assert answer.status_code == 200, answer.text
         state = answer.json()
@@ -152,13 +152,13 @@ def test_the_screen_asks_for_its_state_and_shows_up_with_its_health(admin_client
         assert device.get("/api/esp/screens").status_code in (401, 403)
 
     record = admin_client.get("/api/esp/screens").json()["screens"][0]
-    assert record["rssi"] == -58 and record["firmware"] == "ESPHome 2026.11.3"
+    assert record["rssi"] == -58 and record["firmware"] == "ESPHome 2026.12.2"
     assert record["last_seen"]
     assert status()["status"]["state"] == "working"
     health = admin_client.get("/api/device-health").json()["screens"]
     mine = next(s for s in health if s["source"] == "esp")
     assert mine["vitals"]["wifi_rssi_dbm"] == -58
-    assert mine["software"]["version"] == "ESPHome 2026.11.3"
+    assert mine["software"]["version"] == "ESPHome 2026.12.2"
 
 
 def test_home_assistant_away_still_answers_the_screen_but_writes_no_config(

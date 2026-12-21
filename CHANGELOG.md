@@ -198,6 +198,12 @@ would notice adds a line here; the release moves them under a new version.
   a newer reviewed version is out. A tile the gallery withdraws stops running
   on every screen the next time you open the gallery, and is marked with why.
 - **Panel Assistant screen discovery (#283):** the Screen dropdown and Kiosk Satellite status now read the registry snapshot property instead of calling it, so pairing an existing Panel Assistant screen works again.
+- **Small ESP32 touchscreens (#286, #285):** the first report from a real
+  board is in: the Guition 4" works. Long names on its buttons are cut after
+  two lines instead of running off the button, and a display's own backlight
+  is no longer taken for one of the room's lights, so **Lights** doesn't turn
+  the screen itself off. Download the config again and install it from
+  ESPHome to get both. Configs are now written for ESPHome 2026.12.
 - Homeframe is in the Home Assistant Marketplace's default list: search for **Homeframe** under Settings → Marketplace (or in HACS) instead of adding it by link.
 - The wake word sensitivity (Less, More, Most sensitive) now works on tablets too: pick it under Voice satellite on the tablet's console, and the tablet uses it at once, with the same math as a wall screen.
 

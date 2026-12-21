@@ -273,6 +273,7 @@ export function Esp({ focus }: { focus?: string }) {
     <>
       <Section id="esp" title={t('admin.esp.title')} hint={t('admin.esp.hint')}>
         <Note>{t('admin.esp.untested', { version: listing.esphome_version })}</Note>
+        {listing.home_assistant ? <p className="hda-field__hint">{t('admin.esp.fixed')}</p> : null}
         {listing.screens.length === 0 ? (
           <EmptyState
             title={t('admin.esp.empty.title')}

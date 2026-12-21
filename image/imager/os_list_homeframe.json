@@ -41,7 +41,7 @@
   "os_list": [
     {
       "name": "Homeframe",
-      "description": "A Homeframe wall screen: Raspberry Pi OS Lite (64-bit) that starts the screen software and shows a code to adopt it in Homeframe.",
+      "description": "A Homeframe wall screen: Raspberry Pi OS Lite (64-bit) that starts the screen software and shows a code to adopt it in Homeframe. Needs Raspberry Pi Imager 2.0 or newer.",
       "icon": "@@BASE_URL@@/homeframe-icon.svg",
       "url": "@@BASE_URL@@/homeframe-pi-arm64.img.xz",
       "extract_size": 0,

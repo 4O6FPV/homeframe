@@ -1,7 +1,7 @@
 # Getting Homeframe into Raspberry Pi Imager's own list
 
 Nothing has been submitted. This says what Raspberry Pi asks for, what we
-already meet and what is missing. Checked 2026-12-01 against:
+already meet and what is missing. Checked 2026-12-01 and 2026-12-21 against:
 
 - `doc/schema-notes.md` in [rpi-imager](https://github.com/raspberrypi/rpi-imager)
   (last changed 2026-10-29, Imager v2.0.12), section "Requesting an addition
@@ -64,19 +64,24 @@ entry needs `name`, `description`, `icon`, `url`, `extract_size`,
 - `devices`: pi5-64bit, pi4-64bit, pi3-64bit.
 - A public project page (the docs site) and a public repository.
 
+- **Releases with the images**: every release since v0.1.0 has them, nine by
+  v0.3.6, and the sublist address above always answers with the newest.
+- Checked on 2026-12-21, against v0.3.6: the live sublist validates against
+  the current `os-list-schema.json`; the image downloads, and its SHA-256
+  (compressed and extracted) and extracted size match the sublist; Imager
+  **2.1.0** and **2.0.12** both open the list and show Homeframe with its
+  icon, size and date for a Pi 5.
+- The description says **Raspberry Pi Imager 2.0 or newer**: Imager 1.x cannot
+  apply `cloudinit-rpi` (from the release after v0.3.6).
+
 ## Missing
 
-- **A release with the images.** The sublist URL above 404s until the first
-  release (v0.1.0) has run the images workflow.
-- **Testing**: several releases, each written with Imager 2.x and its
-  customization (Wi-Fi, hostname, user, SSH) on a Pi 5, a Pi 4 and a Pi 3;
-  also older Imager versions. Imager 1.x cannot apply `cloudinit-rpi` (it
-  writes its older firstrun method, which the image ignores): say "Raspberry
-  Pi Imager 2.0 or newer" in the description and the help.
+- **A card written by Imager and started on a real Pi**, with its
+  customization (Wi-Fi, hostname, user, SSH): a Pi 5, a Pi 4 and a Pi 3. For
+  each: the code shows, it pairs, and the hostname, user and Wi-Fi are the
+  ones typed in Imager.
 - **Named contacts**: one, ideally two, people Raspberry Pi can reach about
-  the OS (the maintainer's choice; a project address is fine).
-- **Schema validation in CI** (optional): the hand check above as a test or a
-  release step (needs `jsonschema`, which the image tests do not have).
+  the OS (the maintainer's choice, given in the form and nowhere else).
 
 ## Until then
 

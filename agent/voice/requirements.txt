@@ -601,9 +601,9 @@ soundcard==0.4.6 \
     --hash=sha256:9b46d64a26f97cd7d88bcfc385c97c069f97c5ec3404e4e7c23771598a8cf47b \
     --hash=sha256:ab44b8c1033ac6ec49c5d618ce096dab9b60c7d7a427c92bef15856e5ebb3e09
     # via -r voice/requirements.in
-types-protobuf==7.36.2.20261217 \
-    --hash=sha256:850dfd5ebf3053a7ca88f66f491933f932b9f95e92e19c04b6c1413406571302 \
-    --hash=sha256:efd345096e2e72d18b8424e7b30adeda90a5aca988f7cc935d846d59107f610b
+types-protobuf==7.37.0.20261218 \
+    --hash=sha256:9dcb16e91504a1ba8675e98dcb6ffb1f63e0dc763fd573b662efb215f0d0b2e5 \
+    --hash=sha256:cbf9833990e64b7a1127237ca5cdd64042d2abefcd6907e276ae1c24b0d09834
     # via -r voice/requirements.in
 tzdata==2026.6 \
     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \

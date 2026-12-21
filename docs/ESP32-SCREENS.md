@@ -10,12 +10,12 @@ the admin. It is the optional feature `esp_touchscreens`
 ([FEATURES.md](FEATURES.md)), registered the way e-ink displays are: its
 **Small touchscreens** tab under Screens shows while the feature is on.
 
-## Status: checked by ESPHome, not yet run on hardware
+## Status: beta, one board reported working
 
-This is new, and honest about what has been done:
+What has been done so far:
 
 - Every config Homeframe writes is checked by ESPHome's own checker
-  (`esphome config`, ESPHome **2026.11.3**) for every board, with a full room,
+  (`esphome config`, ESPHome **2026.12.2**) for every board, with a full room,
   a bare room, a room with no lights, long and non-English names, a house in
   Arabic, rooms named in Chinese and Japanese, Hebrew, Arabic and Korean names
   in an English house, and a house without Home Assistant. CI runs the check
@@ -27,8 +27,12 @@ This is new, and honest about what has been done:
 - The 2.8" cheap yellow display (all three versions) and the M5Stack Tab5
   were added on 2026-12-13 the same way: checked, and a full room's config
   **compiled, not yet run on a real board** (sizes below).
-- **Nobody at the Homeframe project has run any of them on a real board.** We
-  do not own one. The pins are copied from the sources below, not measured.
+- All six were compiled again with ESPHome 2026.12.2 on 2026-12-21.
+- **The Guition 4" works on a real board**: an owner installed it on
+  2026-12-20 (ESPHome 2026.12.1) and the picture, the clock, an alert and the
+  buttons draw as they should ([#286](https://github.com/homeframe/homeframe/issues/286)).
+- **The others have not been reported yet**, and we do not own any of them.
+  The pins are copied from the sources below, not measured.
 
 **Testers wanted.** If you have one of these boards, please install the config
 and [file a device report](HARDWARE.md#report-a-device): the board (and its
@@ -71,7 +75,7 @@ the smallest and largest readings into `calibration`, and flip `mirror_x` or
 
 **The Tab5's revisions.** Only the first Tab5 (ILI9881C display, GT911 touch)
 is here, because it is the only one the ESPHome device database has a config
-for. ESPHome 2026.11.3 has display models for the later ones
+for. ESPHome 2026.12.2 has display models for the later ones
 (`M5STACK-TAB5-ST7123`, `M5STACK-TAB5-ST7121`) and an `st7123` touch driver,
 but no primary source yet gives their touch chip's wiring (its address,
 interrupt and reset lines) or says how to tell an ST7123 from an ST7121 from
@@ -81,7 +85,7 @@ Not in this version, because we could not confirm their wiring from a primary
 source (checked again 2026-12-13):
 
 - **Other ESP32-P4 panels** (Guition JC1060P470, Waveshare ESP32-P4 86 panel
-  and its WIFI6-Touch-LCD siblings). ESPHome 2026.11.3 has their displays
+  and its WIFI6-Touch-LCD siblings). ESPHome 2026.12.2 has their displays
   (`mipi_dsi` models) and the `esp32_hosted` Wi-Fi co-processor, so nothing
   is missing in ESPHome itself; what is missing is a primary source for each
   board's other pins (the co-processor's SDIO and reset pins, the touch chip's
@@ -96,8 +100,12 @@ sources; the layout already sizes itself from the panel's width and height.
 
 ## What the screen shows
 
-One fixed layout. On a square or tall panel the clock is on top and the
-controls below; on a wide one the clock is on the left and the controls on the
+One fixed layout, so these screens are not in **Design** and there is no board
+size to pick for them: the buttons come from the room's own wall board. The
+screen's backlight is a setting of the device in Home Assistant, not one of
+the room's lights, so **Lights** does not switch the screen off.
+
+On a square or tall panel the clock is on top and the controls below; on a wide one the clock is on the left and the controls on the
 right.
 
 **On a 320×240 panel** (the CYD) the layout is the compact one: scaled down,

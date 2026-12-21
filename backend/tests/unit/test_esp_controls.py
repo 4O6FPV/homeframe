@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime
+from types import SimpleNamespace
 
 from homeframe.api.esp_screens import palette_of
 from homeframe.core import screen_status as ss
 from homeframe.eink.face import Weather
 from homeframe.esp.config import Palette
-from homeframe.esp.controls import climate_of, from_config
+from homeframe.esp.controls import backlights, climate_of, from_config
 from homeframe.esp.samples import ARABIC_WORDS
 from homeframe.esp.state import by_the_clock, weather_line
 
@@ -52,6 +53,28 @@ def test_the_boards_tiles_become_the_controls_in_its_order() -> None:
     assert controls.climate is not None and controls.climate.entity == "climate.kitchen"
     assert (controls.climate.step, controls.climate.low, controls.climate.high) == (0.5, 7, 30)
     assert controls.media is not None and controls.media.label == "Music"
+
+
+def test_a_displays_backlight_is_not_one_of_the_rooms_lights() -> None:
+    """#286: "Lights" on the panel would have switched the panel itself off."""
+    def light(platform: str, device: str | None, category: str | None = None) -> SimpleNamespace:
+        return SimpleNamespace(platform=platform, device_name=device, entity_category=category)
+
+    entities = {
+        "light.office_panel_backlight": light("esphome", "Office Panel"),
+        "light.hall_remote_backlight": light("esphome", "Hall remote", "config"),
+        "light.cyd_display_backlight": light("esphome", "CYD"),
+        "light.tv_backlight": light("esphome", "TV strip"),
+        "light.kitchen_ceiling": light("hue", "Office panel"),
+        "sensor.office_panel_wifi": light("esphome", "Office Panel"),
+    }
+    skip = backlights(entities, ["Office panel"])
+    assert skip == {"light.office_panel_backlight", "light.hall_remote_backlight",
+                    "light.cyd_display_backlight"}
+    config = {"tiles": [{"kind": "light", "entities": [
+        "light.office_panel_backlight", "light.kitchen_ceiling", "light.kitchen_counter"]}]}
+    controls = from_config(config, HOUSE, "Kitchen", skip=skip)
+    assert [x.entity for x in controls.lights] == ["light.kitchen_ceiling", "light.kitchen_counter"]
 
 
 def test_a_room_with_no_tiles_has_no_controls() -> None:

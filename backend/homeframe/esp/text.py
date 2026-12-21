@@ -1,7 +1,7 @@
 """The text a room screen draws: which scripts, in which direction, and the
 glyphs its fonts must hold.
 
-The screen is ESPHome's LVGL (LVGL 9.6 in ESPHome 2026.11.3). Its fonts are
+The screen is ESPHome's LVGL (LVGL 9.6 in ESPHome 2026.12.2). Its fonts are
 bitmaps made when the firmware is built, so every letter it may ever draw has
 to be named in the config, and each one costs flash. What this module knows:
 

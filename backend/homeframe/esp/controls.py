@@ -14,11 +14,32 @@ from typing import Any
 from homeframe.core.window_plan import default_scenes, plan_room
 from homeframe.eink.data import room_name, window_config
 from homeframe.esp.config import MAX_LABEL, Climate, Controls, Light, Media, Scene, label
-from homeframe.esp.text import ScreenWords
+from homeframe.esp.store import EspStore
+from homeframe.esp.text import ScreenWords, screen_text
 
 #: More lights than this in a room are still switched by the Lights button.
 MAX_LIGHTS = 12
 MAX_SCENES = 6
+
+
+#: Other ESPHome displays' own backlights, by the end of their entity id.
+_BACKLIGHTS = ("display_backlight", "screen_backlight")
+
+
+def backlights(entities: dict[str, Any], screens: list[str]) -> frozenset[str]:
+    """Lights that are a display's backlight, not the room's (#286): "Lights"
+    must not switch the screen itself off. `screens` are the names of this
+    house's small touchscreens, which is what Home Assistant calls their
+    devices; one installed since then says `config` itself."""
+    names = {name.casefold() for name in screens if name}
+    return frozenset(
+        entity_id for entity_id, entity in entities.items()
+        if entity_id.startswith("light.") and entity.platform == "esphome" and (
+            entity.entity_category in ("config", "diagnostic")
+            or (entity.device_name or "").casefold() in names
+            or entity_id.endswith(_BACKLIGHTS)
+        )
+    )
 
 
 def _friendly(states: dict, entity_id: str) -> str:
@@ -62,9 +83,11 @@ def climate_of(entity_id: str, name: str, states: dict,
 
 
 def from_config(config: dict[str, Any], states: dict, room: str,
-                words: ScreenWords | None = None) -> Controls:
-    """The controls in a window widget's config (its tiles and scenes); a name
-    the screen cannot draw becomes "Light 1" in the screen's language."""
+                words: ScreenWords | None = None,
+                skip: frozenset[str] = frozenset()) -> Controls:
+    """The controls in a window widget's config (its tiles and scenes), less
+    the lights in `skip`; a name the screen cannot draw becomes "Light 1" in
+    the screen's language."""
     words = words or ScreenWords()
     lights: list[Light] = []
     climate: Climate | None = None
@@ -78,6 +101,8 @@ def from_config(config: dict[str, Any], states: dict, room: str,
         title = str(tile.get("label") or "").strip()
         if kind == "light":
             for entity_id in entities:
+                if entity_id in skip:
+                    continue
                 if entity_id.startswith("light.") and all(x.entity != entity_id for x in lights):
                     name = _short(_friendly(states, entity_id), room)
                     plain = words.light.format(number=len(lights) + 1)
@@ -107,13 +132,14 @@ def controls_for(ctx, room_id: str | None, board_id: str | None, states: dict,
     if not room_id:
         return Controls()
     room = room_name(ctx, room_id)
-
+    skip = backlights(ctx.registry.snapshot.entities,
+                      [screen_text(s.name, 64) for s in EspStore(ctx.store).list()])
     if not board_id:
         placed = ctx.panels.get_room(room_id)
         board_id = placed.board_id if placed else None
     config = window_config(ctx, board_id)
     if config is not None:
-        return from_config(config, states, room, words)
+        return from_config(config, states, room, words, skip)
     area = ctx.registry.get_area(room_id)
     if area is None:
         return Controls()
@@ -127,7 +153,7 @@ def controls_for(ctx, room_id: str | None, board_id: str | None, states: dict,
     tiles = [c.tile() for c in plan["_objects"] if c.default]
     chosen = set(plan["default_scenes"] or default_scenes(plan["scenes"]))
     scenes = [s for s in plan["scenes"] if s["entity"] in chosen]
-    return from_config({"tiles": tiles, "scenes": scenes}, states, room, words)
+    return from_config({"tiles": tiles, "scenes": scenes}, states, room, words, skip)
 
 
-__all__ = ["MAX_LABEL", "climate_of", "controls_for", "from_config"]
+__all__ = ["MAX_LABEL", "backlights", "climate_of", "controls_for", "from_config"]
