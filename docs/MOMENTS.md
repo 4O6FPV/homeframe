@@ -174,7 +174,12 @@ the profile ends on its own and the screen can do nothing until you change it
   asleep or in bed within the hour after it woke the room (up at 5 for the
   bathroom, back to bed), that wake is taken back. The screen goes back to sleep by itself, the
   time is not learned, and the room wakes again when somebody gets up for
-  good. A bedroom told only by motion cannot tell a trip from the day. Awake, the screen
+  good. A bedroom told only by motion has no sleep guess to go back to, so
+  there a short absence is the trip: its motion goes quiet, motion starts in
+  another room, and the bedroom's motion is back within 15 minutes (the
+  **Minutes out of the bedroom** setting), before the room's usual waking
+  time. Out longer, back after the usual time, or no motion anywhere else
+  (somebody lying still) is the day. Awake, the screen
   shows the morning brief of whoever is there, as every screen does in the
   morning. A bedroom is a room with sleep settings, or a room named for one.
 - **Or the next screen you pass.** When you get up and your bedroom's screen
@@ -222,8 +227,10 @@ touched since:
   reports no user either; it is told apart by what it does: the brightness
   alone moves, by a fifth or more at once, with no automation behind it (an
   automation's change names what triggered it). That is a person, and the
-  light stays on. A dimmer that reports its turn in many small steps still
-  looks like an automation easing the light. A wall switch that cuts the power
+  light stays on. A dimmer that reports its turn in many small steps (each
+  within two seconds of the last) counts as one turn: the steps add up, and a
+  fifth or more in all is a person too. Adaptive lighting's small steps come
+  minutes apart and never add up. A wall switch that cuts the power
   is an off and on, and counts. When Home Assistant does not say who made a
   change, any change at all counts, so the light stays on.
 - **Only an empty room.** Nobody **Where is everyone** has in the room, and
@@ -272,6 +279,7 @@ them and `PUT /api/moments/settings` changes them, all at once:
 | `guest_wifi` | on | The Wi-Fi card on Guest screens, once the Wi-Fi is set (`PUT /api/moments/wifi`). |
 | `morning_wake` | on | A bedroom's screens wake when somebody gets up, or at the usual time. |
 | `morning_wake_next` | on | When the bedroom's own screen stays dark, the first screen you pass wakes instead. Needs `morning_wake`. |
+| `morning_trip_minutes` | 15 | In a bedroom with only a motion sensor: back in it this many minutes after leaving (1 to 60), before its usual waking time, was a trip (the bathroom), not getting up. |
 | `morning_kitchen` | on | The kitchen's screens show everyone's morning brief. |
 | `kitchen_room` | empty | The kitchen, by room id. Empty: the room called Kitchen. |
 | `morning_lights` | off | The lights of each room on your way to the kitchen, while it is dark. |

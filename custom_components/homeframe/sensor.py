@@ -13,6 +13,9 @@
   the Homeframe app, each only once the tablet has reported it (a tablet with
   no light sensor has no Illuminance), and only where MQTT discovery does not
   already publish the same entities. They follow the 30-second poll.
+- **Weather warnings**, on the server's device: the official warnings
+  Homeframe reads itself, counted, with the list as an attribute
+  (weather_warnings.py).
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import EVENT_TV_ACTIVITY, TV_ACTIVITY_STATES
 from .coordinator import HomeframeConfigEntry, HomeframeCoordinator
 from .entity import HomeframeScreenEntity, new_readings
+from .weather_warnings import FIELDS, HomeframeServerEntity, highest, warnings_of
 
 # What the Activity sensor carries besides its state.
 ACTIVITY_ATTRIBUTES = ("app", "app_name", "title", "subtitle", "media_state", "display",
@@ -75,6 +79,8 @@ async def async_setup_entry(
     # (screen, reading) pairs already added: a reading can first appear in a
     # later poll (the light level, once the tablet's kiosk is in front).
     known_readings: set[tuple[str, str]] = set()
+    # The weather warnings sensor, once the server sends them (weather_warnings.py).
+    warnings_added: list[bool] = []
 
     @callback
     def add_new() -> None:
@@ -103,6 +109,9 @@ async def async_setup_entry(
             for screen_id in new
             if screens[screen_id].get("kind") == "tv"
         ]
+        if not warnings_added and coordinator.data.weather_alerts is not None:
+            warnings_added.append(True)
+            entities.append(HomeframeWeatherWarnings(coordinator))
         if entities:
             async_add_entities(entities)
 
@@ -192,3 +201,25 @@ class HomeframeTvActivity(HomeframeScreenEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         activity = self._activity
         return {key: activity.get(key) for key in ACTIVITY_ATTRIBUTES if key in activity}
+
+
+class HomeframeWeatherWarnings(HomeframeServerEntity, SensorEntity):
+    """How many official weather warnings Homeframe has read itself (weather_warnings.py)."""
+
+    _attr_translation_key = "weather_warnings"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: HomeframeCoordinator) -> None:
+        super().__init__(coordinator, "weather_warnings")
+
+    @property
+    def native_value(self) -> int:
+        return len(warnings_of(self.coordinator))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        warnings = warnings_of(self.coordinator)
+        return {
+            "highest": highest(warnings),
+            "warnings": [{key: w.get(key) for key in FIELDS} for w in warnings],
+        }

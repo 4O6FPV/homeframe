@@ -8,6 +8,10 @@ Home Assistant's voice assistant needs speech-to-text (to understand you) and te
 - Voice search on TVs and screens uses whichever pipeline the room's speaker uses.
 - Optional, for advanced setups: a speech server that understands Homeframe's "search listen" signal stops a TV voice search as soon as you finish. Give its address (`host:port`) to Homeframe in the `HOMEFRAME_VOICE_SEARCH_STT` setting.
 
+## Faster answers
+
+With Home Assistant 2025.7 or later and a voice that streams (Piper 1.6 or later), the answer starts at its first sentence; with 2025.4 or later, a question back keeps the speaker listening. Which AIs can do true realtime voice, and how to try it with your own key: [Realtime voice and fast conversation](realtime-voice.md).
+
 ## Do you need it?
 
 Only for voice features. Homeframe does not run speech recognition or a voice itself.

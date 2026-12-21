@@ -290,6 +290,33 @@ def find_camera(hass: HomeAssistant, said: str) -> tuple[str | None, str | None]
     return words, None
 
 
+#: Arabic says the camera word first ("اعرض كاميرا X على شاشة Y"), so nothing
+#: ends the camera's name, and Assist prefers the reading with the fewest
+#: wildcards: "camera X on Y" arrives as one camera. It is split here, at the
+#: first "على" (on), and the screen's kind word is put the way Homeframe hears it
+#: (backend voice/actions.py): "تلفاز غرفة المعيشة" is "غرفة المعيشة tv".
+_AR_ON = re.compile(r"^(?P<camera>.+?)\s+على\s+(?P<screen>.+)$")
+_AR_KINDS = (
+    (re.compile(r"^(?:ال)?(?:تلفاز|تلفزيون|تليفزيون)(?:\s+(?P<room>.+))?$"), "tv"),
+    (re.compile(r"^(?:ال)?(?:شاشة|جهاز|لوحة)(?:\s+(?P<room>.+))?$"), "screen"),
+)
+
+
+def camera_on_screen(language: str | None, camera: str, screen: str) -> tuple[str, str]:
+    """(the camera as said, the screen as said), with a screen the sentence
+    could not tell apart taken out of the camera's words (Arabic, `_AR_ON`)."""
+    if screen or not str(language or "").casefold().startswith("ar"):
+        return camera, screen
+    match = _AR_ON.match(" ".join(camera.split()))
+    if match is None:
+        return camera, screen
+    camera, screen = match["camera"], match["screen"]
+    for pattern, kind in _AR_KINDS:
+        if (found := pattern.match(screen)) is not None:
+            return camera, f"{found['room']} {kind}" if found["room"] else kind
+    return camera, screen
+
+
 class ShowCameraIntent(intent.IntentHandler):
     """"Show the front door camera on the kitchen screen" (#131)."""
 
@@ -307,13 +334,15 @@ class ShowCameraIntent(intent.IntentHandler):
 
     async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
         slots = self.async_validate_slots(intent_obj.slots)
-        camera, question = find_camera(intent_obj.hass, _said(slots, "camera"))
+        said, screen = camera_on_screen(
+            intent_obj.language, _said(slots, "camera"), _said(slots, "screen"))
+        camera, question = find_camera(intent_obj.hass, said)
         if camera is None:
             response = intent_obj.create_response()
             response.async_set_speech(question or "Which camera?")
             return response
         payload: dict[str, Any] = {"action": "show_camera", "camera": camera}
-        if screen := _said(slots, "screen"):
+        if screen:
             payload["screen"] = screen
         response, _answer = await _voice_action(intent_obj, payload)
         return response

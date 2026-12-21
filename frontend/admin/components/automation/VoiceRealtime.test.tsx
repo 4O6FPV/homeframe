@@ -1,0 +1,70 @@
+/**
+ * Settings → API and assistants → Voice assistant (#241): the table says how
+ * each AI talks, picking a provider shows its mode, a key is never sent back
+ * empty (an empty field keeps it), and the locks box is off until ticked.
+ */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../api/voiceRealtime', () => ({
+  voiceRealtimeApi: { get: vi.fn(), save: vi.fn(), test: vi.fn() },
+}));
+
+import { voiceRealtimeApi } from '../../api/voiceRealtime';
+import { VoiceRealtime } from './VoiceRealtime';
+
+const mocked = voiceRealtimeApi as unknown as Record<'get' | 'save' | 'test', ReturnType<typeof vi.fn>>;
+/** What the nth save sent. */
+const sent = (n: number) => (mocked.save.mock.calls[n] ?? [])[0] as { keys: unknown; allow_sensitive: boolean };
+
+const PROVIDERS = [
+  { id: 'openai', name: 'OpenAI Realtime', mode: 'realtime', via: 'homeframe', models: ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1'], voices: ['marin', 'cedar'], free_tier: false },
+  { id: 'gemini', name: 'Gemini Live', mode: 'realtime', via: 'homeframe', models: ['gemini-live-1'], voices: ['Puck'], free_tier: true },
+  { id: 'claude', name: 'Claude', mode: 'fast', via: 'home_assistant', models: [], voices: [], free_tier: false },
+];
+const SETTINGS = {
+  enabled: false, provider: 'openai', model: '', voice: '', screens: [], sensitive: null,
+  has_key: { openai: false, gemini: false }, providers: PROVIDERS, screen_choices: [],
+};
+
+describe('VoiceRealtime', () => {
+  beforeEach(() => {
+    mocked.get.mockReset().mockResolvedValue(SETTINGS);
+    mocked.save.mockReset().mockImplementation(async (body) => ({ ...SETTINGS, ...body, has_key: { openai: true, gemini: false } }));
+    mocked.test.mockReset().mockResolvedValue({ ok: true, message: 'It started talking after 0.6 s' });
+  });
+
+  it('says which AI is realtime and which is fast conversation', async () => {
+    render(<VoiceRealtime />);
+    const claude = await screen.findByRole('cell', { name: 'Claude' });
+    expect(claude.parentElement?.textContent).toMatch(/Fast conversation/);
+    const openai = screen.getByRole('cell', { name: 'OpenAI Realtime' });
+    expect(openai.parentElement?.textContent).toMatch(/Realtime: hears you/);
+  });
+
+  it('keeps a stored key when the field is empty, and sends a new one', async () => {
+    render(<VoiceRealtime />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.save).toHaveBeenCalled());
+    expect(sent(0).keys).toEqual({ openai: null });
+    expect(sent(0).allow_sensitive).toBe(false);
+    fireEvent.change(screen.getByLabelText(/^Key/), { target: { value: ' sk-made-up ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.save).toHaveBeenCalledTimes(2));
+    expect(sent(1).keys).toEqual({ openai: 'sk-made-up' });
+    // With a key stored, Test is offered.
+    fireEvent.click(await screen.findByRole('button', { name: 'Test' }));
+    expect(await screen.findByText(/0.6 s/)).toBeTruthy();
+  });
+
+  it('allows locks only when the box is ticked', async () => {
+    render(<VoiceRealtime />);
+    const box = await screen.findByRole('checkbox', { name: /work the locks/ });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.save).toHaveBeenCalled());
+    expect(sent(0).allow_sensitive).toBe(true);
+  });
+});

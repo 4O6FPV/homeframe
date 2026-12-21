@@ -24,7 +24,7 @@ const overview = (over: Partial<MomentsOverview> = {}): MomentsOverview => ({
     doorbell: true, doorbell_entities: [], doorbell_cameras: {}, doorbell_phones: true,
     doorbell_speakers: {}, doorbell_replies: ['Be right there', 'Leave it at the door', 'No thanks'],
     dinner: true, dinner_text: "Dinner's ready.", guest_lights: false, guest_wifi: true,
-    morning_wake: true, morning_wake_next: true, morning_kitchen: true, kitchen_room: '', morning_lights: false,
+    morning_wake: true, morning_wake_next: true, morning_trip_minutes: 15, morning_kitchen: true, kitchen_room: '', morning_lights: false,
     morning_lights_off: 'end', morning_lights_off_minutes: 10, morning_lights_off_no_sensor: false,
   },
   doorbells: [{ entity_id: 'event.front_door_doorbell', name: 'Front Door Doorbell', area: 'hall',
@@ -92,6 +92,7 @@ describe('What Homeframe does on its own', () => {
     expect((screen.getByLabelText(/^Turn those lights back off/) as HTMLSelectElement).value).toBe('end');
     fireEvent.change(screen.getByLabelText(/^Turn those lights back off/), { target: { value: 'left' } });
     fireEvent.change(screen.getByLabelText('Minutes the room has to be empty first'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText(/^Minutes out of the bedroom that still count as a trip/), { target: { value: '90' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /wake the first screen you pass instead/ }));
     fireEvent.change(screen.getByLabelText('Its camera'), { target: { value: 'garden' } });
     fireEvent.change(screen.getByLabelText('What it says'), { target: { value: 'Supper!' } });
@@ -102,6 +103,7 @@ describe('What Homeframe does on its own', () => {
     expect(sent.morning_lights_off).toBe('left');
     expect(sent.morning_lights_off_minutes).toBe(5);
     expect(sent.morning_wake_next).toBe(false);
+    expect(sent.morning_trip_minutes).toBe(60); // held to the hour at most
     expect(sent.doorbell_cameras).toEqual({ 'event.front_door_doorbell': 'garden' });
     expect(sent.dinner_text).toBe('Supper!');
     expect(await screen.findByText('Saved.')).toBeTruthy();

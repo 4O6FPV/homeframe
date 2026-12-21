@@ -38,6 +38,7 @@ import { Pictures } from './Pictures';
 import { Profiles } from './Profiles';
 import { Activity } from './Activity';
 import { ApiAndAssistants } from './automation/ApiAndAssistants';
+import { VoiceRealtime } from './automation/VoiceRealtime';
 import { Messages, TvApp } from './Screens';
 import { MessageHistory, SendMessage } from './PersonMessages';
 import { ScreenSoftware } from './ScreenSoftware';
@@ -164,7 +165,7 @@ export function SettingsSection({
       }
       if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><HouseholdReport /><ReportProblem /><About /></>;
       if (tab === 'activity') return <><Activity /><MessageHistory /></>;
-      if (tab === 'integrations') return <ApiAndAssistants />;
+      if (tab === 'integrations') return <><ApiAndAssistants /><VoiceRealtime /></>;
       if (tab === 'moments') return <Moments />;
       if (tab === 'advanced') {
         // What a household does not need day to day: kept, folded out of the way.

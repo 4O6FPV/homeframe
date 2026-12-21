@@ -302,7 +302,8 @@ backups): the live grants and the last 50 that ended.
 
 A grown-up can give a kid or a guest something for a while by voice: "let Sam
 use the TV for an hour", "let Mia use the lights for 30 minutes", "let Sam watch
-TV for half an hour". It is a temporary grant like any other: listed under
+TV for half an hour", "give Sam the TV for an hour", "give the lights to Mia for
+30 minutes". It is a temporary grant like any other: listed under
 **Temporary access** with **End now**, in Activity ("Alex let Sam use the TV
 and music until 7:45 PM."), and it ends by itself. It needs the Homeframe
 integration's `HomeframeGrantAccess` intent ([household actions](HOME-ASSISTANT.md#household-actions-by-voice)).

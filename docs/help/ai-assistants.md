@@ -80,6 +80,10 @@ An assistant with **Propose rules** ticked can also suggest a rule (when the dry
 - **It is never you.** A connected assistant has what you ticked for it and nothing else. It does not get your admin rights, and it stops working if you stop being an admin.
 - **Everything is written down.** Every change a key or an assistant makes is in the audit trail, and Settings → Activity says it in a sentence: which one, what it did.
 
+## Talking to an AI
+
+Asking an AI out loud is a different setup: [Realtime voice and fast conversation](realtime-voice.md) says which AIs can hear and talk back themselves (OpenAI, Gemini) and which go through Home Assistant's voice pipeline (Claude, local models).
+
 ## Do you need it?
 
 Optional. With Home Assistant, its Homeframe integration does the same for your automations ([The Homeframe integration](homeframe-integration.md)). The full list of actions, with examples, is in the Automation API guide on the Homeframe website.

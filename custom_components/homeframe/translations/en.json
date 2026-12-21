@@ -58,6 +58,38 @@
       },
       "proximity": {
         "name": "Proximity"
+      },
+      "weather_warning_extreme": {
+        "name": "Extreme weather warning",
+        "state_attributes": {
+          "events": {
+            "name": "Warnings"
+          }
+        }
+      },
+      "weather_warning_severe": {
+        "name": "Severe weather warning",
+        "state_attributes": {
+          "events": {
+            "name": "Warnings"
+          }
+        }
+      },
+      "weather_warning_moderate": {
+        "name": "Moderate weather warning",
+        "state_attributes": {
+          "events": {
+            "name": "Warnings"
+          }
+        }
+      },
+      "weather_warning_minor": {
+        "name": "Minor weather warning",
+        "state_attributes": {
+          "events": {
+            "name": "Warnings"
+          }
+        }
       }
     },
     "button": {
@@ -140,6 +172,24 @@
       },
       "battery_temperature": {
         "name": "Battery temperature"
+      },
+      "weather_warnings": {
+        "name": "Weather warnings",
+        "state_attributes": {
+          "highest": {
+            "name": "Most severe",
+            "state": {
+              "extreme": "Extreme",
+              "severe": "Severe",
+              "moderate": "Moderate",
+              "minor": "Minor",
+              "unknown": "Unknown"
+            }
+          },
+          "warnings": {
+            "name": "Warnings"
+          }
+        }
       }
     },
     "switch": {

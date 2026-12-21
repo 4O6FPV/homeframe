@@ -158,6 +158,8 @@ def test_screens_lists_walls_and_tvs_with_their_rooms(admin_client, app, tv_sent
     assert by_id["tv:lounge-tv"]["kind"] == "tv" and by_id["tv:lounge-tv"]["online"] is False
     assert by_id["tv:lounge-tv"]["mqtt"] is False
     assert {"online", "screen", "name", "room_name"} <= set(by_id["kitchen"])
+    # The official warnings Homeframe reads itself, for the integration's sensors (#240).
+    assert body["weather_alerts"] == []
 
 
 def test_screens_carries_a_tablets_own_sensors(admin_client, app, tv_sent) -> None:

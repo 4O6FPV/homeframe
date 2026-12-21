@@ -18,6 +18,11 @@
 #   "what does Sam have today"
 #   "let Sam use the TV for an hour"      (a grown-up the voice ID knows, #239)
 #   "let Mia have the lights for 30 minutes", "let Sam use the playroom TV for 2 hours"
+#   "give Sam the TV for an hour", "give the lights to Mia for 30 minutes"
+#                                         (these take precedence over Home
+#                                         Assistant's own sentences; a name
+#                                         right before the thing needs "the",
+#                                         "my" or "our" between them)
 # The camera, the screen, the list and the person are passed on as said, and
 # Homeframe finds them: a camera by its name or its area, a screen by its name
 # or its room ("the TV" is the one in the room you are in), and with no screen
@@ -116,8 +121,12 @@ intents:
     data:
       - sentences:
           - "(let|allow) {who} [to] (use|have|control) {access} for {duration}"
+          - "give {who} (the|my|our) {access} for {duration}"
+          - "give {who} access to [the|my|our] {access} for {duration}"
+          - "give (the|my|our) {access} to {who} for {duration}"
       - sentences:
           - "(let|allow) {who} [to] watch [the] (tv|television) for {duration}"
+          - "give {who} [some] (tv|television|screen) time for {duration}"
         slots:
           access: "tv"
 lists:

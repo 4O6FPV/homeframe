@@ -33,6 +33,7 @@ exclude_docs: |
   MUSIC-MODE-QA.md
   REQUIREMENTS.md
   WALL-VOICE.md
+  REALTIME-VOICE.md
   SCREEN-SUPPORT.md
   CI.md
   LAUNCH.md
@@ -272,6 +273,7 @@ nav:
           - Voice speakers: help/voice-satellites.md
           - Speech recognition and voice: help/voice-pipeline.md
           - Voice on Kid and Guest tablets: help/scoped-voice.md
+          - Realtime voice and fast conversation: help/realtime-voice.md
           - Who can do what, one person at a time: help/who-can-do-what.md
   - Gallery:
       - Gallery: gallery/index.md

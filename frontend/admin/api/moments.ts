@@ -21,6 +21,8 @@ export interface MomentSettings {
   morning_wake: boolean;
   /** The first screen passed wakes when the bedroom's own stayed dark. */
   morning_wake_next: boolean;
+  /** Minutes out of a motion-only bedroom that still count as a trip, not the day. */
+  morning_trip_minutes: number;
   morning_kitchen: boolean;
   kitchen_room: string;
   morning_lights: boolean;

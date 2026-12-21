@@ -24,6 +24,9 @@ would notice adds a line here; the release moves them under a new version.
   taken back at once. Assistants can also propose a rule (only ones that show
   things), a copy of a board, a phone's, tablet's or TV's own layout of a
   board, and a tile shown twice; each waits for a person.
+- **"Give Sam the TV for an hour" (#239):** the grant-by-voice sentences take
+  "give ..." too ("give the lights to Mia for 30 minutes", "give Sam TV time
+  for an hour"); they win over Home Assistant's own sentences.
 - **Photos from Nextcloud (#239):** an album can be a folder in a Nextcloud
   already connected for calendars (Pictures → An album from a link → Nextcloud
   folder). Its pictures are read over WebDAV with the account's app password,
@@ -41,6 +44,29 @@ would notice adds a line here; the release moves them under a new version.
   their boards.
 - **Google Play or your server (#16):** the Android tablet guide says which
   install to use, and how to move a screen between them.
+- **Motion-only bedrooms and chatty dimmers (#240):** a bedroom with only a
+  motion sensor tells a bathroom trip from getting up: quiet, motion in
+  another room, then back within 15 minutes (configurable under Moments)
+  before the usual waking time takes the morning wake back. A dimmer that
+  reports its turn in many small steps counts as one turn by hand, so the
+  morning leaves that light on.
+- **Direct weather warnings in Home Assistant (#240):** the warnings Homeframe
+  reads itself (NWS, DWD, MeteoAlarm) reach Home Assistant through the
+  integration: a Weather warnings sensor with the list as attributes, and an
+  Extreme, Severe, Moderate and Minor weather warning binary sensor.
+- **A camera on a screen by voice in Arabic (#241):** the integration ships
+  Arabic Assist sentences for showing a camera on a screen or a TV and taking
+  it down again ("اعرض كاميرا الباب الأمامي على شاشة المطبخ"). Replies are
+  still English.
+- **Realtime voice and fast conversation (#241):** Settings → API and
+  assistants → Voice assistant says which AI does what by voice: OpenAI and
+  Gemini are realtime (they hear you and talk back themselves), Claude and
+  local models go through Home Assistant's pipeline. Realtime voice takes the
+  household's own key, off by default, with a Test; locks, the garage and the
+  alarm stay out of reach unless an adult allows it and a grown-up's voice is
+  recognized. A wall screen chimes when it keeps listening for a follow-up,
+  and the Kid and Guest assistant keeps listening after its own questions.
+  `tools/voice-compare.py` times each provider on the same made-up requests.
 
 ## [0.3.7]
 

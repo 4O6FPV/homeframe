@@ -134,6 +134,13 @@ def arguments(settings: dict, state_dir: Path, root: Path = VOICE_ROOT) -> list[
         "--peripheral-host", "127.0.0.1",
         "--peripheral-port", str(PERIPHERAL_PORT),
         "--enable-sendspin-bridge", "0",
+        # Fast conversation (#241): when Home Assistant's answer asks
+        # something back (2025.4 or later, `continue_conversation`), the
+        # microphone opens again without the wake word; this chime says so.
+        # Saying "stop" while it talks stops the answer (the stop model is
+        # always loaded), and it starts speaking as soon as Home Assistant
+        # streams the first words (`tts_start_streaming`).
+        "--enable-continue-conversation-sound", "1",
     ]
 
 

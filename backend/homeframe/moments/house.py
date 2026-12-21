@@ -9,6 +9,7 @@ names as its own. Nothing names a house.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -137,13 +138,14 @@ def shade(state: dict[str, Any] | None) -> dict[str, Any]:
     return {key: attributes.get(key) for key in ("brightness", *COLOR_ATTRIBUTES)}
 
 
-def dimmed_by_hand(before: dict[str, Any] | None, state: dict[str, Any] | None) -> bool:
-    """Was this change a wall dimmer or a remote turned by somebody? Home
-    Assistant names no user for one, as for an automation; what tells them
-    apart: nothing behind it (no user, and no parent: an automation's change
-    has the trigger as its parent), the brightness alone moved, and by a step
-    no automation easing a light takes (`DIMMER_STEP`). `before`: `shade` of
-    the light before the change; None (not known): not by hand."""
+#: Brightness-only steps from one light this close together are one turn of a
+#: dimmer that reports as it goes (a Zigbee or Z-Wave dimmer held down).
+DIMMER_BURST_SECONDS = 2.0
+
+
+def _dimmer_like(before: dict[str, Any] | None, state: dict[str, Any] | None) -> bool:
+    """Could this change be a hand on a dimmer: nothing behind it, the light
+    on, and the brightness alone moved (by any step)."""
     context = (state or {}).get("context")
     if before is None or not isinstance(context, dict):
         return False
@@ -155,9 +157,47 @@ def dimmed_by_hand(before: dict[str, Any] | None, state: dict[str, Any] | None) 
     was, now = before.get("brightness"), after.get("brightness")
     if not isinstance(was, int | float) or not isinstance(now, int | float):
         return False
-    if abs(now - was) < DIMMER_STEP:
-        return False
     return all(before.get(key) == after.get(key) for key in COLOR_ATTRIBUTES)
+
+
+def dimmed_by_hand(before: dict[str, Any] | None, state: dict[str, Any] | None) -> bool:
+    """Was this change a wall dimmer or a remote turned by somebody? Home
+    Assistant names no user for one, as for an automation; what tells them
+    apart: nothing behind it (no user, and no parent: an automation's change
+    has the trigger as its parent), the brightness alone moved, and by a step
+    no automation easing a light takes (`DIMMER_STEP`). `before`: `shade` of
+    the light before the change; None (not known): not by hand. A dimmer that
+    reports many small steps: `Dimming`."""
+    if not _dimmer_like(before, state):
+        return False
+    return abs(shade(state)["brightness"] - (before or {})["brightness"]) >= DIMMER_STEP
+
+
+@dataclass
+class Dimming:
+    """One light's run of brightness-only steps, each within
+    `DIMMER_BURST_SECONDS` of the one before: a dimmer reporting as it turns."""
+
+    #: The light's `shade` before the run's first step.
+    start: dict[str, Any]
+    #: When the run's latest step came.
+    last: float
+
+
+def dimmer_step(run: Dimming | None, before: dict[str, Any] | None,
+                state: dict[str, Any] | None, at: float) -> tuple[Dimming | None, bool]:
+    """(the light's run now, whether it is a hand on a dimmer). Small steps in
+    quick succession add up: from where the run started, a total of
+    `DIMMER_STEP` or more is one turn by hand, as one big step is. Anything
+    that is not a brightness-only step with nothing behind it ends the run.
+    Adaptive lighting's small steps come minutes apart and never add up."""
+    if not _dimmer_like(before, state):
+        return None, False
+    if run is None or at - run.last > DIMMER_BURST_SECONDS or not _dimmer_like(run.start, state):
+        run = Dimming(start=dict(before or {}), last=at)
+    run.last = at
+    total = abs(shade(state)["brightness"] - run.start["brightness"])
+    return run, total >= DIMMER_STEP
 
 
 def is_on(ctx: Any, entity_id: str) -> bool:

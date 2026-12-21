@@ -132,6 +132,24 @@ async def test_a_song_for_the_queue_goes_to_homeframe(
     assert posted(aioclient_mock, "voice/check") == []
 
 
+async def test_an_answer_that_asks_back_keeps_the_satellite_listening(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Fast conversation (#241): "Which song?" opens the microphone again
+    without the wake word; a plain refusal does not."""
+    satellite = await _house(hass)
+    aioclient_mock.post(f"{API}/voice/queue_song", json={"ok": False, "speech": "Which song?"})
+    asked = await conversation.async_converse(
+        hass, "add something to the queue", None, Context(), agent_id=_agent(hass),
+        device_id=satellite)
+    assert asked.continue_conversation is True
+    aioclient_mock.post(f"{API}/voice/check", json=KID_NO)
+    refused = await conversation.async_converse(
+        hass, "unlock the front door", None, Context(), agent_id=_agent(hass),
+        device_id=satellite)
+    assert refused.continue_conversation is False
+
+
 def _reading(intent_name: str, **slots: str) -> Any:
     """One of the built-in matcher's readings, as hassil gives it."""
     return SimpleNamespace(

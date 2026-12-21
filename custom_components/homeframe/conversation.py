@@ -87,8 +87,7 @@ class ScopedVoiceAgent(conversation.ConversationEntity):
                 SCOPED_REQUEST.reset(marked)
         response = intent.IntentResponse(language=user_input.language)
         response.async_set_speech(speech)
-        return conversation.ConversationResult(
-            response=response, conversation_id=user_input.conversation_id)
+        return answer(response, user_input.conversation_id, speech)
 
     def _where(self, user_input: conversation.ConversationInput) -> dict[str, Any]:
         manager = self._entry.runtime_data.voice
@@ -153,3 +152,19 @@ class ScopedVoiceAgent(conversation.ConversationEntity):
             if verdict.get("allow") is not True:
                 return str(verdict.get("speech") or NO_CHECK)
         return None
+
+
+def answer(response: intent.IntentResponse, conversation_id: str | None,
+           speech: str) -> conversation.ConversationResult:
+    """Our own answer. One that asks something back ("Which song?") keeps the
+    satellite listening without the wake word (#241, fast conversation):
+    `continue_conversation`, Home Assistant 2025.4 and later; an older one
+    gets the plain answer."""
+    asks = speech.rstrip().endswith("?")
+    try:
+        return conversation.ConversationResult(
+            response=response, conversation_id=conversation_id,
+            continue_conversation=asks)
+    except TypeError:
+        return conversation.ConversationResult(
+            response=response, conversation_id=conversation_id)

@@ -75,6 +75,9 @@ class MomentSettings(BaseModel):
     #: there still sleeps, or it has no screen) wakes the first screen they
     #: pass instead. Needs `morning_wake`.
     morning_wake_next: bool = True
+    #: In a bedroom with only motion, back in motion within this many minutes
+    #: of leaving it (before its usual time) was a trip, not the day.
+    morning_trip_minutes: int = Field(default=15, ge=1, le=60)
     #: The kitchen's screen shows the brief of everyone at home in the morning.
     morning_kitchen: bool = True
     #: The house's kitchen, by room id. Empty: the room named Kitchen, if any.

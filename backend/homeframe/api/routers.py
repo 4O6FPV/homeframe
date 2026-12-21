@@ -100,6 +100,7 @@ NAMES: tuple[str, ...] = (
     "updates",
     "users",
     "voice",
+    "voice_realtime",
     "wallpapers",
     "wallwatch",
     "where",

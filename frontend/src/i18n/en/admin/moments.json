@@ -64,6 +64,8 @@
   "admin.moments.morning.kitchenAuto": "Found on its own (none yet)",
   "admin.moments.morning.lights": "While it is dark out, turn on the lights of each room you walk into on your way to the kitchen",
   "admin.moments.morning.wakeNext": "When your bedroom's screen stays dark (somebody else is still asleep there, or it has none), wake the first screen you pass instead",
+  "admin.moments.morning.tripMinutes": "Minutes out of the bedroom that still count as a trip",
+  "admin.moments.morning.tripMinutesHint": "For a bedroom with only a motion sensor: back in it this soon, before the usual waking time, was the bathroom or a glass of water, not getting up.",
   "admin.moments.morning.lightsOff": "Turn those lights back off",
   "admin.moments.morning.lightsOffHint": "Only lights Homeframe turned on, and only the ones nobody has switched, dimmed or recolored since. A room with somebody in it waits.",
   "admin.moments.morning.lightsOffEnd": "When the morning is over (10:30 AM), once the room is empty",

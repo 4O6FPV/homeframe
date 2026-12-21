@@ -13,10 +13,12 @@ from homeframe.moments.morning import (
     Bedroom,
     MorningMoment,
     Riser,
+    Trip,
     Walk,
     follow,
     lights_out,
     next_screen,
+    trip_step,
     usual,
     wake_now,
 )
@@ -960,3 +962,175 @@ def test_a_nap_an_hour_after_getting_up_is_not_a_trip(monkeypatch) -> None:
     asyncio.run(run())
     assert moment.woke == [("bedroom", "up")]
     assert stored["woke"] == {"bedroom": [400]}
+
+
+# --- a bedroom with only motion: a trip or the day (#240) ---------------------------------
+
+
+def test_a_short_absence_elsewhere_that_ends_back_in_the_bedroom_is_a_trip() -> None:
+    window = 15 * 60.0
+    look = lambda trip, t, here, bath: trip_step(  # noqa: E731
+        trip, now=t, here=here, around={"bathroom": bath}, window_seconds=window)
+    # 5:20 up; out at 5:21, the bathroom's motion starts; back at 5:27.
+    trip = Trip(up=0.0)
+    assert look(trip, 0, True, False) == "watch"
+    assert look(trip, 60, False, True) == "watch" and trip.away
+    assert look(trip, 400, True, False) == "trip"
+    # Out longer than the window: the day.
+    trip = Trip(up=0.0)
+    look(trip, 0, True, False)
+    look(trip, 60, False, True)
+    assert look(trip, 60 + window + 1, False, False) == "day"
+    # Lying still (the bedroom quiet a while, nothing elsewhere), then a turn: not a trip.
+    trip = Trip(up=0.0)
+    look(trip, 0, True, False)
+    assert look(trip, 300, False, False) == "watch"
+    assert look(trip, 600, True, False) == "watch"
+    # A motion sensor's off delay flapping (quiet under a minute) is not an absence,
+    # even with somebody else moving about the house.
+    trip = Trip(up=0.0)
+    look(trip, 0, True, False)
+    look(trip, 10, False, True)
+    assert look(trip, 40, True, True) == "watch"
+    # The bathroom on already when the bedroom wakes is somebody else; it has to start.
+    trip = Trip(up=0.0)
+    look(trip, 0, True, True)
+    look(trip, 60, False, True)
+    assert look(trip, 400, True, True) == "watch"
+
+
+def motion_only(monkeypatch, *, stored=None, settings=None):
+    clock = {"now": at(5, 0), "t": at(5, 0).timestamp()}
+    states = {"binary_sensor.kids_motion": {"state": "off"},
+              "binary_sensor.bath_motion": {"state": "off"}}
+    moment, ctx, _calls, stored = morning_with(
+        monkeypatch, settings=settings or moment_settings.MomentSettings(), states=states,
+        rooms=["kids_bedroom", "bathroom"], placements={}, clock=clock,
+        panels=(("kids-tab", "kids_bedroom"),), stored=stored,
+        more=[entity("binary_sensor.kids_motion", "kids_bedroom", "motion"),
+              entity("binary_sensor.bath_motion", "bathroom", "motion")])
+    monkeypatch.setattr(moment, "bedrooms", lambda: {"kids_bedroom": None})
+
+    async def go(hour: int, minute: int, seconds: int = 0, **motion: str) -> None:
+        clock["now"] = at(hour, minute)
+        clock["t"] = at(hour, minute).timestamp() + seconds
+        for name, value in motion.items():
+            states[f"binary_sensor.{name}_motion"] = {"state": value}
+        await moment.tick()
+
+    return moment, ctx, stored, go
+
+
+def test_a_bathroom_trip_from_a_motion_only_bedroom_does_not_use_up_the_morning(
+        monkeypatch) -> None:
+    moment, ctx, stored, go = motion_only(monkeypatch)
+
+    async def run() -> None:
+        await go(5, 0)  # quiet
+        await go(5, 20, kids="on")  # up
+        assert moment.woke == [("kids_bedroom", "up")]
+        assert stored["woke"] == {"kids_bedroom": [320]}
+        await go(5, 21, kids="off", bath="on")  # out, and the bathroom stirs
+        await go(5, 24, bath="off")
+        await go(5, 26, kids="on")  # back in the bedroom: a trip
+        assert stored["woke"] == {"kids_bedroom": []}
+        await go(5, 27)  # the motion it came back with wakes nothing
+        await go(5, 30, kids="off")  # asleep again
+        await go(7, 0, kids="on")  # up for good
+        await go(7, 1)
+
+    asyncio.run(run())
+    assert moment.woke == [("kids_bedroom", "up"), ("kids_bedroom", "up")]
+    assert ctx.screens.forced == [("kids-tab", "awake"), ("kids-tab", "awake")]
+    assert stored["woke"] == {"kids_bedroom": [420]}
+
+
+def test_out_longer_than_the_window_or_back_after_the_usual_time_is_the_day(
+        monkeypatch) -> None:
+    moment, _ctx, stored, go = motion_only(
+        monkeypatch, settings=moment_settings.MomentSettings(morning_trip_minutes=10))
+
+    async def run() -> None:
+        await go(5, 0)
+        await go(5, 20, kids="on")
+        await go(5, 21, kids="off", bath="on")
+        await go(5, 32, bath="off")  # eleven minutes out: past the window of ten
+        await go(5, 35, kids="on")  # back to get dressed
+
+    asyncio.run(run())
+    assert moment.woke == [("kids_bedroom", "up")]
+    assert stored["woke"] == {"kids_bedroom": [320]}
+
+    # Usually up at 7:00; up at 6:50 and back at 7:02 is getting ready, not a trip.
+    moment, _ctx, stored, go = motion_only(monkeypatch, stored={"woke": {
+        "kids_bedroom": [420, 420, 420]}})
+
+    async def usual_morning() -> None:
+        await go(6, 0)
+        await go(6, 50, kids="on")
+        await go(6, 51, kids="off", bath="on")
+        await go(7, 2, kids="on")
+
+    asyncio.run(usual_morning())
+    assert moment.woke == [("kids_bedroom", "up")]
+    assert stored["woke"] == {"kids_bedroom": [420, 420, 420, 410]}
+
+
+# --- a dimmer that reports lots of tiny steps (#240) ------------------------------------
+
+
+def test_a_quick_run_of_small_dimmer_steps_is_one_turn_by_hand() -> None:
+    warm = {"brightness": 200, "color_temp_kelvin": 2700}
+    step = lambda b, ident="z": {"state": "on", "context": ctx_of(None, ident),  # noqa: E731
+                                 "attributes": {**warm, "brightness": b}}
+    run, before = None, house.shade({"attributes": warm})
+    hands = []
+    for n, b in enumerate(range(190, 90, -10)):  # ten steps of ten, a third of a second apart
+        run, by_hand = house.dimmer_step(run, before, step(b), n / 3)
+        before = house.shade(step(b))
+        hands.append(by_hand)
+    assert not any(hands[:5]) and all(hands[5:])  # once they add up to a fifth (51)
+    # The same small steps a minute and a half apart (adaptive lighting): never.
+    run, before = None, house.shade({"attributes": warm})
+    for n, b in enumerate(range(190, 90, -10)):
+        run, by_hand = house.dimmer_step(run, before, step(b), n * 90.0)
+        before = house.shade(step(b))
+        assert not by_hand
+    # A step with an automation behind it, or the color moving, ends the run.
+    before = house.shade({"attributes": warm})
+    run, _ = house.dimmer_step(None, before, step(170), 0.0)
+    eased = {**step(150), "attributes": {"brightness": 150, "color_temp_kelvin": 3000}}
+    assert house.dimmer_step(run, house.shade(step(170)), eased, 0.3) == (None, False)
+    auto = {**step(140), "context": {"id": "a", "user_id": None, "parent_id": "trigger"}}
+    assert house.dimmer_step(run, house.shade(step(170)), auto, 0.3) == (None, False)
+    # One big step is still a hand, on its own.
+    assert house.dimmer_step(None, house.shade({"attributes": warm}), step(120), 0.0)[1]
+
+
+def test_a_dimmer_that_reports_as_it_turns_keeps_its_light_on(monkeypatch) -> None:
+    warm = {"brightness": 153, "color_temp_kelvin": 2700}
+    moment, _ctx, calls, _stored, states, clock, _placements, walk = lit_hall(
+        monkeypatch, **with_context(attributes=warm))
+
+    def change(light: str, at: float, context: dict, **attributes) -> None:
+        clock["t"] = at
+        states[light] = {**states[light], "last_updated": at, "context": context,
+                         "attributes": {**states[light]["attributes"], **attributes}}
+        moment._on_states({light: states[light]})  # noqa: SLF001 - the live stream
+
+    async def run() -> None:
+        await walk()
+        # 7:00 Sam holds the lamp's dimmer down: eight small reports in two seconds.
+        for n in range(8):
+            change("light.hall_lamp", T + 1800 + n / 4, ctx_of(None, f"z{n}"),
+                   brightness=153 - 8 * (n + 1))
+        # Adaptive lighting nudges the other one by the same, minutes apart.
+        for n in range(8):
+            change("light.hall", T + 2400 + n * 120, ctx_of(None, f"al{n}"),
+                   brightness=153 - 8 * (n + 1))
+        later(clock, 10, 30)
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert calls[1:] == [("light", "turn_off", ["light.hall"])]

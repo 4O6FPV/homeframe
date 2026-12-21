@@ -38,6 +38,10 @@ class HomeframeScreens:
     # Guest or cautious profile (ask every time then, too).
     own_lists: frozenset[str] | None = None
     voice_held: bool = True
+    # The official weather warnings Homeframe reads itself (NWS, DWD,
+    # MeteoAlarm), most severe first, for the warnings sensors (weather_warnings.py,
+    # #240). None on a server older than them: no such sensors.
+    weather_alerts: list[dict[str, Any]] | None = None
 
 
 @dataclass
@@ -82,7 +86,10 @@ class HomeframeCoordinator(DataUpdateCoordinator[HomeframeScreens]):
             raise UpdateFailed(f"Homeframe did not answer: {err}") from err
         voice = body.get("voice")
         lists = voice.get("lists") if isinstance(voice, dict) else None
+        alerts = body.get("weather_alerts")
         return HomeframeScreens(
+            weather_alerts=([a for a in alerts if isinstance(a, dict)]
+                            if isinstance(alerts, list) else None),
             own_lists=(frozenset(str(name).casefold() for name in lists)
                        if isinstance(lists, list) else None),
             voice_held=not isinstance(voice, dict) or voice.get("held") is not False,

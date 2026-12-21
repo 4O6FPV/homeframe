@@ -141,6 +141,17 @@ networking): Settings → Devices & services → **Add integration** →
     film starts in the living room" is an ordinary state trigger.
   - **Frame controls** for every Frame (a display-only photo frame), MQTT or
     not, since MQTT discovery has none (see *Frames* below).
+  - **Weather warnings**, on the server's device, for the official warnings
+    Homeframe reads itself (the National Weather Service, and DWD and
+    MeteoAlarm read directly): `sensor.homeframe_weather_warnings` counts
+    those in effect, with each one's event, headline, severity, urgency,
+    certainty, onset, until, area and sender in its `warnings` attribute
+    (most severe first) and the most severe one's severity in `highest`; and
+    one binary sensor per severity, **Extreme**, **Severe**, **Moderate**
+    and **Minor weather warning** (safety class), on while a warning of
+    that severity is in effect. The full text stays on the screens. Warnings
+    Homeframe takes from Home Assistant's own alert integrations are not
+    sent back.
 - **Services** (actions), usable from the automation editor with pickers for
   rooms (areas), screens (devices) and cameras:
 
@@ -176,7 +187,7 @@ they work with whatever voice setup the house has (#131, #241, #239):
 | "Take it off the TV", "clear the living room TV", "close that" | `HomeframeClearScreen` (`screen`) | A TV goes back to its home screen; a wall screen or tablet drops the camera or message over its board and closes the sheet that is open on it (the calendar you asked for, a menu left open). "Close that" said to a tablet closes that tablet's sheet; said to another satellite, the sheets on the screens of its room. With nothing open, nothing happens |
 | "Add milk to the shopping list" | `HomeframeAddToList` (`item`, `list`) | Added, when the list is one of Homeframe's own |
 | "What's on today?", "what does Sam have today?" | `HomeframeWhatsOn` (`who`) | Today's events, said aloud, from the calendars Homeframe shows |
-| "Let Sam use the TV for an hour", "let Mia use the lights for 30 minutes" | `HomeframeGrantAccess` (`who`, `access`, `duration`) | A grown-up the house's voice ID recognizes gives a kid or a guest one non-sensitive thing for a while, as a temporary grant ([Grants by voice](PERMISSIONS.md#grants-by-voice)); never a lock, the alarm, the garage, a door or the cameras |
+| "Let Sam use the TV for an hour", "let Mia use the lights for 30 minutes", "give Sam the TV for an hour" | `HomeframeGrantAccess` (`who`, `access`, `duration`) | A grown-up the house's voice ID recognizes gives a kid or a guest one non-sensitive thing for a while, as a temporary grant ([Grants by voice](PERMISSIONS.md#grants-by-voice)); never a lock, the alarm, the garage, a door or the cameras |
 
 How each setup reaches them:
 
@@ -194,7 +205,10 @@ How each setup reaches them:
   answers first.
 - **A custom agent or a script**: fire the intent by name with its slots.
 
-The sentence files are English only, and Homeframe's own replies ("Okay, the
+The sentence files are English, plus Arabic for a camera on a screen and
+taking it down again (`sentences/ar/homeframe_actions.yaml`, into
+`/config/custom_sentences/ar/`: "اعرض كاميرا الباب الأمامي على شاشة المطبخ",
+"أرني كاميرا المرآب على التلفاز", "أزل ذلك"). Homeframe's own replies ("Okay, the
 front door camera is on the kitchen screen") are English. Through an AI
 conversation agent the intents work in whatever language you speak to it:
 the agent passes the camera and the screen on by name and says the answer in

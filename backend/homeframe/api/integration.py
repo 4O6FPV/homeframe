@@ -548,10 +548,20 @@ def screens(
     except Exception:  # noqa: BLE001 - without it the integration asks every time
         log.exception("integration_voice_facts_failed")
         voice = None
+    # `weather_alerts`: the official warnings Homeframe reads itself (NWS,
+    # DWD, MeteoAlarm; standalone/hub.py `direct_alerts`), for the
+    # integration's weather warnings sensors (#240). Absent: none read here.
+    try:
+        local = getattr(ctx, "local", None)
+        warnings = local.direct_alerts() if local is not None else None
+    except Exception:  # noqa: BLE001 - the screens are the poll; the warnings can wait
+        log.exception("integration_weather_alerts_failed")
+        warnings = None
     # `voice`: what the integration may answer without asking (#241): the
     # words Homeframe's own lists answer to, and whether any screen's voice is
     # held to a profile (voice/actions.py `voice_facts`).
-    return {**screens_listing(ctx), "relay": relay, **({"voice": voice} if voice else {})}
+    return {**screens_listing(ctx), "relay": relay, **({"voice": voice} if voice else {}),
+            **({"weather_alerts": warnings} if warnings is not None else {})}
 
 
 class ScreenWatchBody(BaseModel):

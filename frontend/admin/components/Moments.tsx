@@ -292,6 +292,12 @@ export function Moments() {
           onChange={(event) => set('morning_wake', event.target.checked)} />
         <Check label={t('admin.moments.morning.wakeNext')} checked={form.morning_wake_next} disabled={!form.morning_wake}
           onChange={(event) => set('morning_wake_next', event.target.checked)} />
+        {form.morning_wake ? (
+          <Field label={t('admin.moments.morning.tripMinutes')} htmlFor="moments-trip-minutes" hint={t('admin.moments.morning.tripMinutesHint')}>
+            <Input id="moments-trip-minutes" type="number" min={1} max={60} value={form.morning_trip_minutes}
+              onChange={(event) => set('morning_trip_minutes', Math.min(60, Math.max(1, Math.round(Number(event.target.value)) || 1)))} />
+          </Field>
+        ) : null}
         <Check label={t('admin.moments.morning.kitchen')} checked={form.morning_kitchen}
           onChange={(event) => set('morning_kitchen', event.target.checked)} />
         <Field label={t('admin.moments.morning.kitchenRoom')} htmlFor="moments-kitchen">

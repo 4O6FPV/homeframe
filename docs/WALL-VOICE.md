@@ -429,6 +429,13 @@ not idle the kiosk's own streams are turned down to 25%.
 **Home Assistant.** The satellite advertises `_esphomelib._tcp` on port 6053
 itself; Home Assistant discovers it under Settings → Devices & services.
 
+**Fast conversation (#241).** It starts playing an answer as soon as Home
+Assistant streams it (`tts_start_streaming`), listens again without the wake
+word when the answer asks something back (`continue_conversation`, with
+`--enable-continue-conversation-sound 1` so the reopened microphone chimes),
+and stops talking at "stop". What depends on Home Assistant's version, and
+the opt-in realtime assistant, are in [REALTIME-VOICE.md](REALTIME-VOICE.md).
+
 ## Levels, from the admin and from the screen
 
 One setting per screen, `ScreenAv.speaker_volume`, `microphone_volume` (0 to

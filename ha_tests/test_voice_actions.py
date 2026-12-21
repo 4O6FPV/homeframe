@@ -267,6 +267,14 @@ async def test_take_it_off_the_tv_and_close_that(
      {"who": "Sam", "access": "the playroom TV", "duration": "2 hours"}),
     ("let Sam watch TV for half an hour",
      {"who": "Sam", "access": "tv", "duration": "half an hour"}),
+    # "give ...": the shipped sentences win over Home Assistant's own (#239).
+    ("give Sam the TV for an hour", {"who": "Sam", "access": "TV", "duration": "an hour"}),
+    ("give Sam the playroom TV for 2 hours",
+     {"who": "Sam", "access": "playroom TV", "duration": "2 hours"}),
+    ("give Mia access to the lights for 30 minutes",
+     {"who": "Mia", "access": "lights", "duration": "30 minutes"}),
+    ("give the TV to Sam for an hour", {"who": "Sam", "access": "TV", "duration": "an hour"}),
+    ("give Sam TV time for an hour", {"who": "Sam", "access": "tv", "duration": "an hour"}),
 ])
 async def test_a_grown_up_gives_a_kid_something_for_a_while(
     hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
@@ -595,7 +603,7 @@ def test_every_language_shipped_can_put_a_camera_on_a_screen() -> None:
     """A language the integration ships sentences in has the camera ones (#241):
     a camera alone and a camera on a named screen, in its own folder's language."""
     folders = sorted(path for path in SENTENCES.parent.iterdir() if path.is_dir())
-    assert [folder.name for folder in folders] == ["en"]  # a new language joins this test
+    assert [folder.name for folder in folders] == ["ar", "en"]  # a new language joins this test
     for folder in folders:
         data = yaml.safe_load((folder / "homeframe_actions.yaml").read_text())
         assert data["language"] == folder.name

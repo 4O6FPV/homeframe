@@ -81,6 +81,8 @@ def test_turned_on_it_writes_the_arguments_and_raises_the_flag(tmp_path: Path) -
     assert words[words.index("--wake-model-2") + 1] == "hey_jarvis"
     # Its state and mute socket is never on the network.
     assert words[words.index("--peripheral-host") + 1] == "127.0.0.1"
+    # A follow-up question reopens the microphone with a chime (#241).
+    assert words[words.index("--enable-continue-conversation-sound") + 1] == "1"
     assert world.service.service == "starting"
     # A first start signals nothing: the path unit starts the satellite.
     assert world.killed == []

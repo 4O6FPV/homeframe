@@ -431,3 +431,22 @@ async def test_severe_european_warnings_raise_the_attention_card_when_asked() ->
     await announcer.tick()
     [card] = ctx.house.wire()
     assert card["name"] == "WINDBÖEN"
+
+
+async def test_home_assistant_is_sent_only_the_warnings_read_directly(tmp_path: Path) -> None:
+    """The integration's weather warnings sensors (#240): what DWD said, never
+    what came from Home Assistant, which has those already."""
+    local, _ = _hub(tmp_path, place=_germany(alerts_dwd=True), answers=DWD_ANSWERS)
+    await local.refresh_weather()
+    await local.refresh_alerts()
+    direct = local.europe.items[0]
+    assert [a["id"] for a in local.direct_alerts()] == [direct["id"]]
+    state = {"state": "1", "attributes": {
+        "warning_count": 1, "region_name": "Elsewhere",
+        "warning_1_name": "FROST", "warning_1_headline": "Amtliche WARNUNG vor FROST",
+        "warning_1_level": 2, "warning_1_start": direct["onset"], "warning_1_end": direct["until"],
+        "warning_1_description": "", "warning_1_instruction": ""}}
+    local.set_ha_alerts(ha_alerts.from_state("sensor.dwd_warnings", state))
+    shown = {a["event"] for a in local.official_alerts()}
+    assert "FROST" in shown and direct["event"] in shown
+    assert [a["id"] for a in local.direct_alerts()] == [direct["id"]]

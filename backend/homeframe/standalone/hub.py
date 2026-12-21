@@ -1000,6 +1000,18 @@ class LocalSources:
             now=datetime.fromtimestamp(self._now(), UTC),
         ))
 
+    def direct_alerts(self) -> list[dict[str, Any]]:
+        """The official alerts Homeframe reads itself (NWS, DWD, MeteoAlarm), in
+        effect, once each, most severe first: what the Home Assistant
+        integration shows as its weather warnings sensors (#240). Never those
+        read from Home Assistant, which has them already."""
+        from homeframe.standalone import ha_alerts
+
+        return ha_alerts.wire(ha_alerts.in_order(
+            [*self.alerts.items, *self.europe.items],
+            now=datetime.fromtimestamp(self._now(), UTC),
+        ))
+
     def set_ha_alerts(
         self, items: list[dict[str, Any]], *, read: bool = True, unread: list[str] | None = None
     ) -> None:

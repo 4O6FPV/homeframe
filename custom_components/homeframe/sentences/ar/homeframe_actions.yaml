@@ -1,0 +1,53 @@
+# Arabic voice sentences for putting a camera on a Homeframe screen (#241),
+# Modern Standard Arabic. Copy this file to /config/custom_sentences/ar/ in
+# Home Assistant, then restart Home Assistant (or reload Assist). Assist and
+# voice satellites set to Arabic then answer:
+#   "اعرض كاميرا الباب الأمامي على شاشة المطبخ"
+#   "أرني كاميرا المرآب على التلفاز"            (the TV in the room you are in)
+#   "اعرض كاميرا الحديقة على تلفاز غرفة المعيشة"
+#   "اعرض كاميرا الباب الأمامي"                 (the screens of the room you are in)
+#   "أزل ذلك"، "أزله عن التلفاز"                (take it down again; "أغلق" is
+#                                               left to Home Assistant: it is
+#                                               also "turn off")
+# The camera is found by its name or its area in Home Assistant, and a room by
+# its name in Homeframe, as you wrote them (an Arabic name is said in Arabic).
+# Words with and without hamza are both heard (أظهر / اظهر), as speech-to-text
+# writes them either way. Homeframe answers in English for now.
+#
+# Only the camera sentences are in Arabic so far; the rest of the household
+# actions (the calendar on a screen, lists, grants) are English only.
+language: "ar"
+intents:
+  HomeframeShowCamera:
+    data:
+      - sentences:
+          - "<homeframe_show> [لي] <homeframe_camera> {camera} على (التلفاز|التلفزيون|التليفزيون)"
+        slots:
+          screen: "tv"
+      - sentences:
+          - "<homeframe_show> [لي] <homeframe_camera> {camera} على الشاشة"
+        slots:
+          screen: "screen"
+      - sentences:
+          # Also "... على شاشة المطبخ", "... على تلفاز غرفة المعيشة", "... على
+          # <a screen's name>": Assist hears those as this one sentence (it
+          # prefers the fewest wildcards), and the integration splits the screen
+          # off at "على" (intent.py `camera_on_screen`).
+          - "<homeframe_show> [لي] <homeframe_camera> {camera} على {screen}"
+          - "<homeframe_show> [لي] <homeframe_camera> {camera}"
+  HomeframeClearScreen:
+    data:
+      - sentences:
+          - "(أزل|ازل|أخف|اخف) (ذلك|هذا|هذه)"
+      - sentences:
+          - "(أزله|ازله|أزلها|ازلها) (عن|من) (التلفاز|التلفزيون|التليفزيون)"
+        slots:
+          kind: tv
+lists:
+  camera:
+    wildcard: true
+  screen:
+    wildcard: true
+expansion_rules:
+  homeframe_show: "(اعرض|إعرض|أعرض|أظهر|اظهر|أرني|ارني|ضع|شغل|شغّل)"
+  homeframe_camera: "(كاميرا|الكاميرا|كاميرة)"
