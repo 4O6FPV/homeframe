@@ -220,7 +220,7 @@ def test_the_next_read_keeps_to_the_cache_headers_and_never_under_five_minutes()
 async def test_the_feed_names_no_one_and_is_asked_no_more_than_every_five_minutes() -> None:
     answers = Recorder({"/alerts/active": lambda _request: answer(alert(1))})
     feed = wa.Feed()
-    now = time.time()
+    now = NOW.timestamp()  # the alerts' times count from NOW, not from when this test runs
     await feed.refresh(38.89771, -77.03651, now=now, transport=answers.transport)
     assert [a["id"] for a in feed.items] == [_id(1)]
     request = answers.seen[0]
@@ -244,7 +244,7 @@ async def test_a_failed_read_keeps_the_alerts_until_they_end_and_tries_again_soo
                answer()]
     answers = Recorder({"/alerts/active": lambda _request: replies.pop(0)})
     feed = wa.Feed()
-    now = time.time()
+    now = NOW.timestamp()  # the alerts' times count from NOW, not from when this test runs
     await feed.refresh(*POINT, now=now, transport=answers.transport)
     assert len(feed.items) == 2 and feed.error == ""
     await feed.refresh(*POINT, now=now + 300, transport=answers.transport)
@@ -272,7 +272,7 @@ async def test_an_alert_with_no_end_goes_after_an_hour_without_an_answer() -> No
     answers = Recorder({
         "/alerts/active": lambda _request: replies.pop(0) if replies else httpx.Response(500)})
     feed = wa.Feed()
-    now = time.time()
+    now = NOW.timestamp()  # the alerts' times count from NOW, not from when this test runs
     await feed.refresh(*POINT, now=now, transport=answers.transport)
     assert feed.items[0]["until"] is None
     await feed.refresh(*POINT, now=now + 3000, transport=answers.transport)
@@ -286,7 +286,7 @@ async def test_a_place_outside_the_service_is_asked_once_and_never_again() -> No
         "title": "Invalid Parameter", "status": 400,
         "detail": 'Parameter "point" is invalid: out of bounds'})})
     feed = wa.Feed()
-    now = time.time()
+    now = NOW.timestamp()  # the alerts' times count from NOW, not from when this test runs
     await feed.refresh(52.52, 13.405, now=now, transport=answers.transport)
     await feed.refresh(52.52, 13.405, now=now + 3600, transport=answers.transport)
     assert len(answers.seen) == 1 and feed.items == [] and feed.error == ""
@@ -316,7 +316,7 @@ def _hub(tmp_path: Path, replies: list[httpx.Response], *, provider: str = "nws"
         return OPEN_METEO
 
     local = LocalSources(store, fetch_forecast=fetch_forecast, transport=answers.transport)
-    clock = [time.time()]
+    clock = [NOW.timestamp()]
     local._now = lambda: clock[0]  # noqa: SLF001
 
     def place(config) -> None:  # noqa: ANN001

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 
 import pytest
@@ -17,6 +19,17 @@ from homeframe.eink.refresh import (
 )
 
 DEFAULTS = RefreshSettings()
+
+
+@pytest.fixture(autouse=True)
+def _utc(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """These nights are naive local times; another test may have set the
+    process zone to one whose clock changes on Nov 1 (core/timezone.py)."""
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
 NOON = datetime(2026, 10, 31, 12, 0)
 
 
