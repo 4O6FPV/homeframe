@@ -255,14 +255,15 @@ def _tell_intercom(ctx: AppContext, panel: Any, before: tuple[bool, bool]) -> No
 def agent_voice(ctx: AppContext, panel: Panel) -> dict[str, Any]:
     """`voice` for a wall's agent: the tablet's shape (`android.voice_settings`,
     its profile holds included), the wall's mute and its wake sensitivity,
-    and `realtime`: its wake word goes to realtime voice (#241,
-    voice/realtime/screens.py) instead of Home Assistant's pipeline."""
-    from homeframe.voice.realtime.screens import uses_realtime
+    `realtime`: its wake word goes to realtime voice (#241,
+    voice/realtime/screens.py) instead of Home Assistant's pipeline, and
+    `follow_up`: the house's one follow-up setting, for both."""
+    from homeframe.voice.realtime.screens import follow_up, uses_realtime
 
     settings = _settings(panel)
     return {**android.voice_settings(panel, ctx), "muted": settings.voice_muted,
             "sensitivity": settings.wake_sensitivity,
-            "realtime": uses_realtime(ctx, panel)}
+            "realtime": uses_realtime(ctx, panel), "follow_up": follow_up(ctx)}
 
 
 def wanted(ctx: AppContext, panel: Panel) -> bool:

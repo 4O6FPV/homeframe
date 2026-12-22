@@ -50,6 +50,15 @@ MAX_SESSION_S = 300.0
 Send = Callable[[bytes | dict[str, Any]], Awaitable[None]]
 
 
+def setup_for(panel: Any, settings: RealtimeSettings) -> dict[str, Any]:
+    """What a provider is opened with for this screen: the same for a
+    connection opened at the wake word and one opened ahead (warm.py)."""
+    room = getattr(panel, "room_id", None)
+    return {"instructions": instructions_for(
+                str(getattr(panel, "name", "") or "the screen"), room),
+            "tools": TOOLS, "voice": settings.chosen_voice()}
+
+
 class RealtimeSession:
     def __init__(self, ctx: Any, panel: Any, provider: RealtimeProvider,
                  settings: RealtimeSettings, *, clock: Callable[[], float] = time.monotonic,
@@ -172,11 +181,7 @@ class RealtimeSession:
     # --- the conversation ------------------------------------------------------------------
 
     async def open(self) -> None:
-        room = getattr(self._panel, "room_id", None)
-        await self.provider.open(
-            instructions=instructions_for(str(getattr(self._panel, "name", "") or "the screen"),
-                                          room),
-            tools=TOOLS, voice=self._settings.chosen_voice())
+        await self.provider.open(**setup_for(self._panel, self._settings))
 
     async def pump(self, send: Send) -> None:
         """The provider's events to the screen, until the provider stops or

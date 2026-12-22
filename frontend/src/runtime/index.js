@@ -216,6 +216,17 @@ export function bootRuntime({
   window.addEventListener('homeframe-realtime', (event) => {
     import('./realtime-voice.js').then((m) => m.startRealtime(event.detail)).catch(() => {});
   });
+  // Talking over Home Assistant's answer on a wall (#241): the same as over
+  // a realtime one. Loaded at the satellite's first answer (ha-voice-turns.js).
+  let haTurns = null;
+  window.addEventListener('homeframe-voice', (event) => {
+    const detail = event.detail;
+    if (haTurns || detail?.source !== 'wall' || detail.state !== 'replying') return;
+    haTurns = import('./ha-voice-turns.js')
+      .then((m) => m.createHaVoiceTurns())
+      .then((turns) => { turns.heard(window.__hfVoice ?? detail); return turns; })
+      .catch(() => { haTurns = null; });
+  });
   // Intercom calls to and from this screen (the ring card and the call bar).
   // Their code is on demand (intercom-boot.js): mounted at this screen's first call.
   // `rt`: the doorbell's ring draws the door's camera with the board's own camera widget.

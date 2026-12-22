@@ -1209,6 +1209,10 @@ class ScreenAgent:
             # Realtime voice could not take this wake word (#241): Home
             # Assistant's pipeline does.
             self.voice.hand_back()
+        elif kind == "voice_turn":
+            # The page heard someone talk over Home Assistant's answer (#241).
+            if directive.get("action") == "barge_in":
+                self.voice.barge_in()
         elif kind == "looking":
             # Who's looking switched to or from this screen's camera: now.
             self.looking.apply_settings(directive.get("settings"))

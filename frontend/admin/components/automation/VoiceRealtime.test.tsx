@@ -62,6 +62,16 @@ describe('VoiceRealtime', () => {
     expect(await screen.findByText(/0.6 s/)).toBeTruthy();
   });
 
+  it('has one follow-up setting, asked back by default', async () => {
+    render(<VoiceRealtime />);
+    const always = await screen.findByRole('button', { name: 'After every answer' });
+    expect(screen.getByRole('button', { name: 'When the answer asks something back' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(always);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.save).toHaveBeenCalled());
+    expect((sent(0) as unknown as { follow_up: string }).follow_up).toBe('always');
+  });
+
   it('allows locks only when the box is ticked', async () => {
     render(<VoiceRealtime />);
     const box = await screen.findByRole('checkbox', { name: /work the locks/ });

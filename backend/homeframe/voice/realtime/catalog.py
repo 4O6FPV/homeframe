@@ -41,6 +41,9 @@ class Provider:
     voices: tuple[str, ...] = field(default_factory=tuple)
     #: Has a free allowance (the help article says what it costs and the catch).
     free_tier: bool = False
+    #: Realtime only: how long a connection opened ahead for a screen is kept
+    #: before it is opened afresh (warm.py); 0: opened at the wake word.
+    warm_s: float = 0.0
 
     def public(self) -> dict:
         out = asdict(self)
@@ -52,10 +55,19 @@ class Provider:
 PROVIDERS: tuple[Provider, ...] = (
     Provider("openai", "OpenAI Realtime", "realtime", "homeframe",
              models=("gpt-realtime-2.1-mini", "gpt-realtime-2.1"),
-             voices=("marin", "cedar", "alloy", "verse")),
+             voices=("marin", "cedar", "alloy", "verse"),
+             # Billed by the tokens of what is said and heard, not by the
+             # time a session is open; a session lasts 60 minutes at most and
+             # an idle one is reported closed after about 15: renewed at 10.
+             warm_s=600.0),
     Provider("gemini", "Gemini Live", "realtime", "homeframe",
              models=("gemini-live-1", "gemini-4-live", "gemini-2.5-flash-native-audio-latest"),
-             voices=("Puck", "Kore", "Charon", "Aoede"), free_tier=True),
+             voices=("Puck", "Kore", "Charon", "Aoede"), free_tier=True,
+             # Not kept warm: Gemini Live closes a session that hears nothing
+             # for 120 s (a ping does not count) and the free tier counts
+             # every session opened (gemini-live-1: 20 a day), so a warm one
+             # would be opened again some 700 times a day per screen.
+             warm_s=0.0),
     Provider("claude", "Claude", "fast", "home_assistant"),
     Provider("local", "A local model (Ollama, llama.cpp)", "fast", "home_assistant"),
     Provider("home_assistant", "Home Assistant's own assistant", "fast", "home_assistant"),

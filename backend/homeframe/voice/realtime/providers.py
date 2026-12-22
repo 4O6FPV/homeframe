@@ -133,6 +133,12 @@ class RealtimeProvider:
                 return
             yield event
 
+    @property
+    def alive(self) -> bool:
+        """Open, and still reading: a warm connection (warm.py) that the
+        provider closed meanwhile is not handed to a screen."""
+        return self._ws is not None and self._reader is not None and not self._reader.done()
+
     async def close(self) -> None:
         if self._reader is not None:
             self._reader.cancel()

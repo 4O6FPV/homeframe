@@ -470,3 +470,62 @@ def test_handing_back_asks_the_satellite_to_start_home_assistants_pipeline(
     world.service._socket = socket
     world.service.hand_back()
     assert socket.sent == [{"command": "listening_start"}]
+
+
+def _on_socket(world: World) -> Socket:
+    socket = Socket([])
+    world.service._socket = socket
+    world.service._timer = lambda _seconds, call: call()
+    return socket
+
+
+def test_talking_over_home_assistants_answer_stops_it_and_starts_a_new_turn(
+        tmp_path: Path) -> None:
+    """#241: the page heard someone over the answer (server `voice_turn`):
+    the satellite cuts the answer and listens again; its own end of the
+    answer then opens no follow-up of its own."""
+    world = World(tmp_path)
+    world.service.apply_settings({**ON, "follow_up": "always"})
+    socket = _on_socket(world)
+    say = lambda state: world.service.heard(json.dumps({"event": "state", "data": {"state": state}}))
+    say("thinking")
+    assert world.service.barge_in() is False       # nothing is being said yet
+    say("tts")
+    assert world.service.barge_in() is True
+    assert socket.sent == [{"command": "listening_stop"}, {"command": "listening_start"}]
+    say("idle")                                     # the answer it cut: no second start
+    assert socket.sent[-1] == {"command": "listening_start"} and len(socket.sent) == 2
+
+
+def test_an_announcement_or_a_realtime_conversation_is_not_cut(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    socket = _on_socket(world)
+    world.service.heard(json.dumps({"event": "state", "data": {"state": "announce"}}))
+    assert world.service.barge_in() is False
+    _hands_over(world)
+    world.service.apply_settings({**ON, "realtime": True})
+    socket.sent.clear()             # its mute, said on a change
+    world.service.heard(json.dumps({"event": "state", "data": {"state": "tts"}}))
+    assert world.service.barge_in() is False
+    assert socket.sent == []
+    world.service.stop()
+
+
+@pytest.mark.parametrize(("follow_up", "after", "starts"), [
+    ("asked", "idle", 0),          # Home Assistant asked nothing back: done
+    ("always", "idle", 1),         # the house's setting: listen again
+    ("always", "listening", 0),    # the satellite's own follow-up (continue_conversation)
+])
+def test_the_follow_up_setting_after_home_assistants_answer(
+        tmp_path: Path, follow_up: str, after: str, starts: int) -> None:
+    world = World(tmp_path)
+    world.service.apply_settings({**ON, "follow_up": follow_up})
+    socket = _on_socket(world)
+    say = lambda state: world.service.heard(json.dumps({"event": "state", "data": {"state": state}}))
+    say("tts")
+    say(after)
+    assert socket.sent == [{"command": "listening_start"}] * starts
+    # After an announcement, never.
+    say("announce")
+    say("idle")
+    assert socket.sent == [{"command": "listening_start"}] * starts

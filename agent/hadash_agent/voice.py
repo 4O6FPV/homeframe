@@ -37,6 +37,14 @@ This module is the agent's half:
   says `voice_handback` (no key, or the provider failed), the satellite is
   asked to start Home Assistant's pipeline for the request after all
   (`listening_start`, the same as a button press).
+- **Talking over Home Assistant's answer, and follow-ups** (#241, the same
+  as realtime voice): the page hears the person over the answer
+  (runtime/ha-voice-turns.js, runtime/barge-in.js) and the server says
+  `voice_turn`; the satellite is asked to stop the answer (`listening_stop`,
+  which cuts the reply as its "stop" word does) and to listen again
+  (`listening_start`). With the house's follow-up setting `always`, the
+  satellite listens again after every answer, as it does by itself when Home
+  Assistant's answer asks something back (`continue_conversation`).
 - **Its own volume.** The satellite has a playback level of its own (the
   media player Home Assistant shows), on top of the speaker's: the socket
   says it (`volume_status`), and the admin's speaker test plays at it, so
@@ -124,6 +132,18 @@ def realtime_script() -> str:
     word was heard and the satellite left it to the page."""
     return ("(()=>{window.dispatchEvent(new CustomEvent('homeframe-realtime',"
             "{detail:{action:'start',source:'wall'}}));return 'ok'})()")
+
+
+#: After the satellite was asked to stop an answer, it is asked to listen
+#: again this much later: its own end of the answer comes first.
+BARGE_RESTART_S = 0.15
+
+
+def _later(seconds: float, call: Callable[[], Any]) -> Any:
+    timer = threading.Timer(seconds, call)
+    timer.daemon = True
+    timer.start()
+    return timer
 
 
 def arguments(settings: dict, state_dir: Path, root: Path = VOICE_ROOT) -> list[str] | None:
@@ -293,6 +313,12 @@ class VoiceService:
         self.why: str | None = None
         self._sent: dict | None = None
         self._ducked = False
+        # The satellite's own word for what it does now (`tts` is Home
+        # Assistant's answer, `announce` an announcement), and whether the
+        # next `idle` is one this agent asked for (a barge-in): no follow-up then.
+        self._raw = "idle"
+        self._asked_stop = False
+        self._timer: Callable[[float, Callable[[], None]], Any] = _later
 
     # --- what should be -----------------------------------------------------------
 
@@ -310,7 +336,7 @@ class VoiceService:
             return
         settings = {key: served.get(key) for key in
                     ("enabled", "wake_word", "second_wake_word", "device_name", "muted",
-                     "sensitivity", "realtime")}
+                     "sensitivity", "realtime", "follow_up")}
         if settings == self._settings:
             return
         was = self._settings
@@ -498,6 +524,44 @@ class VoiceService:
         except Exception as exc:  # noqa: BLE001
             log.warning("voice_handback_failed", error=str(exc)[:120])
 
+    def _command(self, command: str) -> bool:
+        with self._lock:
+            sock = self._socket
+        if sock is None:
+            return False
+        try:
+            sock.send(json.dumps({"command": command}))
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("voice_command_failed", command=command, error=str(exc)[:120])
+            return False
+
+    def barge_in(self) -> bool:
+        """The page heard the person talk over Home Assistant's answer: the
+        answer stops now and a new turn starts. Only over an answer (not an
+        announcement, not a realtime conversation, which the page runs)."""
+        if self._raw != "tts" or self.realtime():
+            log.info("voice_barge_in_ignored", state=self._raw)
+            return False
+        self._asked_stop = True
+        if not self._command("listening_stop"):
+            self._asked_stop = False
+            return False
+        log.info("voice_barge_in")
+        # After the satellite has finished the answer it cut (its own
+        # follow-up, when Home Assistant asked something back, wins: a
+        # second start is ignored while it listens).
+        self._timer(BARGE_RESTART_S, lambda: self._command("listening_start"))
+        return True
+
+    def _follow_up(self) -> None:
+        """An answer ended and Home Assistant asked nothing back: with the
+        house's `always`, listen again without the wake word."""
+        if self._settings.get("follow_up") != "always" or self.realtime():
+            return
+        if self._command("listening_start"):
+            log.info("voice_follow_up")
+
     def _off(self, why: str | None = None) -> None:
         self._keep_realtime(False)
         if self._flag.exists():
@@ -682,6 +746,14 @@ class VoiceService:
                     except Exception:  # noqa: BLE001 - no page: nothing to answer on
                         log.debug("voice_emit_failed")
                 return
+            was, self._raw = self._raw, raw_state
+            if raw_state == "idle" and was == "tts":
+                if self._asked_stop:
+                    self._asked_stop = False
+                else:
+                    self._follow_up()
+            elif raw_state != "tts":
+                self._asked_stop = False
             state = page_state(raw_state)
             if state == "idle" and self._skip_idle:
                 self._skip_idle = False

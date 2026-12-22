@@ -105,6 +105,14 @@ def uses_realtime(ctx: Any, panel: Any) -> bool:
         return False
 
 
+def follow_up(ctx: Any) -> str:
+    """The house's follow-up setting (settings.py `follow_up`)."""
+    try:
+        return settings_of(ctx).get().follow_up
+    except Exception:  # noqa: BLE001 - no settings to read: the default
+        return "asked"
+
+
 def fallback(ctx: Any) -> dict[str, Any] | None:
     """What the admin shows while listed screens use Home Assistant's
     pipeline instead: `no_key`, or `failing` with when and the reason."""

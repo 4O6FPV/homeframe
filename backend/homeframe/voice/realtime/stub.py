@@ -4,6 +4,9 @@ used, and the same events a real one gives.
 Chosen only when the server runs with `HOMEFRAME_REALTIME_STUB=1` (the
 browser test in frontend/e2e/realtime-voice.spec.mjs), never by a setting.
 `HOMEFRAME_REALTIME_STUB=fail` makes it refuse to open, for the fallback.
+`HOMEFRAME_REALTIME_STUB_OPEN_MS` makes it take that long to open, as a real
+provider's connection does (about two seconds, docs/REALTIME-VOICE.md), so the
+browser test sees whether a screen's first answer waits for it.
 
 What it does, as a realtime model would, by the loudness of what it hears
 (no words are understood):
@@ -33,6 +36,7 @@ from homeframe.voice.realtime.providers import (
 )
 
 ENV = "HOMEFRAME_REALTIME_STUB"
+OPEN_ENV = "HOMEFRAME_REALTIME_STUB_OPEN_MS"
 #: Peak level that counts as speech (of 32767).
 LOUD = 1500
 SILENCE_S = 0.5
@@ -43,6 +47,13 @@ SAID = "The kitchen light is on."
 
 def chosen() -> str:
     return os.environ.get(ENV, "")
+
+
+def open_delay_s() -> float:
+    try:
+        return max(0.0, min(10.0, float(os.environ.get(OPEN_ENV) or 0) / 1000))
+    except ValueError:
+        return 0.0
 
 
 def tone(seconds: float, rate: int = OUTPUT_RATE, hz: float = 330.0) -> bytes:
@@ -71,11 +82,16 @@ class StubRealtime:
         self._answer: asyncio.Task | None = None
         self._results: dict[str, asyncio.Future] = {}
         self._calls = 0
+        self.opened = False
+        self.closed = False
 
     async def open(self, *, instructions: str, tools: tuple[dict[str, Any], ...],
                    voice: str) -> None:
         if self._fail:
             raise ProviderError("The pretend provider refused (as asked)")
+        if open_delay_s():
+            await asyncio.sleep(open_delay_s())
+        self.opened = True
 
     async def events(self) -> AsyncIterator[Event]:
         while True:
@@ -144,7 +160,12 @@ class StubRealtime:
         if self._answer is not None and not self._answer.done():
             self._answer.cancel()
 
+    @property
+    def alive(self) -> bool:
+        return self.opened and not self.closed
+
     async def close(self) -> None:
+        self.closed = True
         if self._answer is not None:
             self._answer.cancel()
         await self._queue.put(None)

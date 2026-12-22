@@ -110,6 +110,13 @@ would notice adds a line here; the release moves them under a new version.
   room. Passive only (no connections), off by default, scanning in Android's
   low-power mode and only while Home Assistant listens. New, and not yet seen on
   a real tablet.
+- **Voice works the same way in every mode on wall screens (#241):** talk over
+  Home Assistant's answer and it stops and listens to you, as realtime voice
+  already did. One follow-up setting for both, under Settings → API and
+  assistants → Voice assistant: listen again only when the answer asks
+  something back (the default), or after every answer. With OpenAI realtime,
+  each picked screen keeps a connection ready while it is awake, so a short
+  request no longer waits for the provider to connect.
 - **Small touchscreens: Arabic-Indic digits and clean marks (#270):** an
   Arabic house that writes ٠١٢٣ gets them on the ESP32 screen's date,
   weather, alerts and clock, in the right order. Arabic vowel marks and

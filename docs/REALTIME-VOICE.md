@@ -31,7 +31,7 @@ it holds the pieces:
 |---|---|---|
 | Speak at the first sentence | Home Assistant 2025.7+, a streaming agent (Anthropic, OpenAI, Google, Ollama integrations stream), a streaming TTS (Wyoming Piper 1.6+, Home Assistant Cloud) | linux-voice-assistant 2.1.1 already starts playback on `tts_start_streaming` (its `satellite.py`); nothing to change |
 | Follow-up without the wake word | Home Assistant 2025.4+ (`ConversationResult.continue_conversation`, set by the LLM agents when the answer asks something back) | the wall satellite gets `--enable-continue-conversation-sound 1` (agent/hadash_agent/voice.py), so the reopened microphone is heard; the scoped agent sets `continue_conversation` on its own questions ("Which song?", custom_components/homeframe/conversation.py), falling back on older Home Assistant |
-| Barge-in | the satellite's stop word | the wall satellite always loads `stop`; saying it during an answer stops playback (`stop_word_requests` in linux-voice-assistant). True talk-over needs echo cancellation, which is realtime-only for now |
+| Barge-in | the satellite's stop word, and on a wall talking over it | the wall satellite always loads `stop`; saying it during an answer stops playback (`stop_word_requests` in linux-voice-assistant). On a wall the page also hears the person over the answer and the agent stops it and starts a new turn ("One way to talk" below) |
 
 Checked against Home Assistant 2026.12.2's `conversation/models.py`
 (`continue_conversation`) and linux-voice-assistant at its pinned commit
@@ -165,7 +165,8 @@ page:  microphone (intercom-audio.js openMic, 16 kHz, echo cancellation)
   `stop` (the provider is told to stop talking) and listens for the next
   turn. What the provider still sends of the old answer is dropped. The
   provider's own `interrupt`, when it hears it first, does the same. One
-  follow-up window, `FOLLOW_UP_MS` (8 s), for every backend.
+  follow-up setting and window, `FOLLOW_UP_MS` (8 s), for every backend
+  ("One way to talk" below).
 - **What the screen shows.** The edge light and pill are the satellite's
   (`homeframe-voice` events, `source: realtime`): Listening…, the answer's
   words while it speaks, Listening… again after it. The follow-up window
@@ -182,40 +183,149 @@ page:  microphone (intercom-audio.js openMic, 16 kHz, echo cancellation)
   minutes; the admin shows when and why, and Test or Save tries again.
 - **The key** stays on the server: the page talks to Homeframe only.
 
+- **Connections opened ahead** (`voice/realtime/warm.py`). While realtime
+  voice is on, the server keeps one provider connection ready for each
+  picked screen that could hear a wake word now: realtime on, a key, the
+  provider not failing, the screen listed, its satellite handing over
+  (`voice.realtime` in its report), its page connected and its screen awake
+  (`screen_state` on or the screensaver). Anything else closes it within
+  five seconds. The session takes it (no handshake), a conversation never
+  inherits another's (a fresh one is opened after it ends), it is renewed
+  before the provider's limits, and a dropped or refused one is opened again
+  quietly, waiting longer each time; it never sends the screens to Home
+  Assistant (the wake word then opens its own, as before). The admin's
+  `GET` says which screens hold one (`warm`).
+
+  | Provider | What its docs say | What Homeframe does |
+  |---|---|---|
+  | OpenAI Realtime | a session lasts 60 minutes at most; billed by the tokens of what is heard and said, not the time open (an idle session costs nothing); an idle session is reported closed after about 15 minutes (forum reports, not the docs) | kept warm, renewed every 10 minutes (`catalog.py` `warm_s`) |
+  | Gemini Live | a session that hears nothing for 120 s is closed (code 1008, "client inactivity"; a ping does not count); a connection lasts about 60 minutes on `gemini-live-1`/`gemini-4-live`; the free tier counts the sessions opened (`gemini-live-1`: 20 a day, 5 at once) | not kept warm: it would be opened again some 700 times a day per screen, and keeping it alive means streaming sound it bills; opened at the wake word |
+
 Proof (`scripts/realtime-voice-browser.sh`, CI step `realtime-browser`): the
 demo image, its kitchen wall's board in headless Chromium with a WAV as the
 microphone (`--use-file-for-fake-audio-capture`), the agent's own hand-over
 script, and the pretend provider (`HOMEFRAME_REALTIME_STUB=1`,
-`voice/realtime/stub.py`): Listening…, the answer played at 24 kHz, stopped
-when the WAV talks over it, the kitchen light switched through the wall's own
-gateway, the key never on the page. Live, once each on 2026-12-21 with the
-spoken, made-up "Turn on the kitchen light." against the demo house:
+`voice/realtime/stub.py`, which takes two seconds to open as a real one does,
+`HOMEFRAME_REALTIME_STUB_OPEN_MS`): the kitchen's agent reports it hands
+over, the server opens a connection ahead, the session opens at once (the
+check fails past 1 s), Listening…, the answer played at 24 kHz, stopped when
+the WAV talks over it, the kitchen light switched through the wall's own
+gateway, the key never on the page. `RT_COLD=1` runs it with no connection
+ahead, as before.
 
-| Provider | First sound after the wake word | Answer | Switched |
-|---|---|---|---|
-| OpenAI `gpt-realtime-2.1-mini` | 5.2 s (the request ended about 2 s after the wake word) | "Sure, let me check the kitchen controls…", then "All set, the kitchen main light is on." | `light.turn_on`, the kitchen wall's gateway |
-| Gemini `gemini-4-live` | 5.6 s | "I found two lights in the kitchen. Which one would you like to turn on?" | nothing (it asked) |
+### Time to the first sound on a wall
 
-The first answer of a conversation waits for the provider's socket (about two
-seconds of the above: the page keeps what it hears meanwhile), so it is
-slower than the measurements above, which opened the provider first.
+The browser check's timeline (`tools/ci/realtime_browser.py`), in ms after the
+wake word reached the page: the microphone open, the session's socket open,
+the answer's first sound, and that sound after the request's speech ended.
+One run each on 2026-12-22, the CI runner, the made-up "Turn on the kitchen
+light." against the demo house (it switches the light through two tool
+calls; Gemini asked which light instead). OpenAI spend for every live run of
+the day, about $0.10 at list prices; Gemini on the free tier.
+
+| Run | Ahead | Socket open | First sound after wake | After speech ended |
+|---|---|---|---|---|
+| pretend provider (2 s to open), request ends 1.5 s in | no | 2083 | 2697 | 1111 |
+| pretend provider | yes | 56–78 | 2122–2240 | 565–593 |
+| OpenAI `gpt-realtime-2.1-mini`, request ends 1.7 s in | no | 1508 | 3670 | 1890 |
+| OpenAI, the same | yes | 39 | 3771 | 1990 |
+| OpenAI, request ends 1.2 s in | no | 1212 | 2590 | 1262 |
+| OpenAI, the same | yes | 41 | 2339 | 1059 |
+| Gemini `gemini-4-live`, request ends 1.7 s in | no (never) | 459 | 3365 | 1580 |
+
+What this says:
+
+- **The "about two seconds waiting for the provider" was mostly not
+  there.** The page keeps what it hears while the socket opens and sends it
+  all at once, so a connection that opens before the person stops talking
+  costs nothing. OpenAI's took 1.2 to 1.5 s from here, Gemini's 0.5 s. The
+  5.2 s of the first wall run (OpenAI, 2026-12-21) was counted from the page's
+  start, not from the wake word; from the wake word it is 2.3 to 3.8 s, of
+  which the request itself is 1.2 to 1.7 s.
+- **A connection ahead helps the short request**: whenever the person stops
+  talking before the provider would have answered the handshake (a quick
+  "lights off", a slower network), it saves the rest of the handshake, up
+  to the whole 1.2 to 1.5 s. On a longer request it changes nothing.
+- **What is left is the model's**: OpenAI waits 0.5 s of silence (server
+  VAD), then two tool calls (`find_devices`, then `control_device`), each a
+  model turn, about 0.5 s apiece; then its voice. Sometimes it speaks a short
+  "Sure, let me check…" first, which is the earlier first sound. Single runs
+  vary by a few hundred ms. Ideas, not built: a shorter silence (350 ms) and
+  telling the model the screen's own room's devices so a plain request needs
+  one tool call, not two (it would then see that room's device names, which
+  today it sees only after asking).
+
+## One way to talk (every mode on a wall)
+
+The same three things whichever answers, realtime or Home Assistant's
+pipeline, so nobody has to know which one is listening:
+
+| | Realtime | Home Assistant's pipeline on a wall |
+|---|---|---|
+| Talk over the answer | the page hears it (`barge-in.js`), stops the answer, tells the provider `stop` | the page hears it the same way (`runtime/ha-voice-turns.js`, the microphone open only while the satellite's answer plays) and says so (`POST /api/voice/screen/barge-in`); the server tells the agent `voice_turn`; the agent asks the satellite `listening_stop` (it cuts the answer, as its "stop" word does) and then `listening_start` (it listens again, with its start sound) |
+| Follow-up without the wake word, `asked` (the default) | when the answer ends with a question mark | when Home Assistant's answer asks something back (`continue_conversation`, 2025.4+, set by its AI agents when the answer ends with a question mark) |
+| Follow-up, `always` | after every answer, for `FOLLOW_UP_MS` (8 s) | after every answer the agent asks the satellite `listening_start` |
+| "Stop" | also works | the satellite's stop word, as before |
+
+One setting, `follow_up` (`asked` or `always`), in the realtime settings
+(`settings.py`), shown under Voice assistant in the admin, sent to the page
+in the session's first message (`hello`) and to every wall's agent in its
+`voice` settings.
+
+**Talking over an answer the browser did not play.** The satellite plays
+Home Assistant's answer outside the browser, so the browser's echo
+cancellation cannot take it out of the microphone. The detector follows the
+answer's own level instead: it learns it over the answer's first third of a
+second, follows it after, and needs speech `ECHO_MARGIN` (2.5) times that for
+a fifth of a second. A wall whose microphone cancels the speaker itself (an
+array with its own echo canceling) hears the person far better.
+
+What depends on versions:
+
+- `listening_stop` and `listening_start` are linux-voice-assistant's
+  peripheral API, version 2, at the pinned commit (`7c793c2e`,
+  `peripheral_api/v2/api.py`): `listening_stop` calls `stop_listening`, which
+  stops the reply and finishes the turn; `listening_start` starts a run as a
+  button press does (it plays its start sound first, so the first half
+  second said over the answer is not in the new request; the realtime path
+  keeps it).
+- Follow-ups without the wake word need Home Assistant 2025.4 or later for
+  `continue_conversation` (`asked`); with `always`, an answer nobody follows
+  ends on Home Assistant's own timeout (its voice activity detection gives a
+  turn 15 s, `assist_pipeline/vad.py` `timeout_seconds`), then the
+  satellite's "ended" sound: the window there is Home Assistant's, not 8 s.
+  linux-voice-assistant cannot end a listening run early from outside
+  (`stop_listening` leaves its microphone streaming until Home Assistant ends
+  the run).
+- An announcement is never cut or followed up (only an answer, the
+  satellite's `tts` state), and talking over a realtime answer is the page's,
+  not the agent's.
+
+Proof: `tools/ci/ha_voice_browser.py`, in the same CI step: the same demo
+server and kitchen wall's page with realtime off, a pretend satellite driven
+through the agent's own `VoiceService`, and this script on the agent's own
+socket (`/api/agent/ws`). The satellite says `tts`, the page opens its
+microphone (66 ms after the answer started), the WAV talks over it, and the
+page, the server, the agent's code and the satellite do the rest: the
+satellite was asked `listening_stop` then `listening_start`, and the page
+showed Listening… again 462 ms after the person started talking. Unit tests:
+`barge-in.test.js` (a loud answer's own echo does not stop it),
+`ha-voice-turns.test.js`, `realtime-voice.test.js` (the follow-up setting),
+`agent/tests/test_voice.py` (barge-in, announcements, the setting),
+`test_realtime_voice_warm.py` and `test_realtime_voice_api.py`.
 
 ## Not built yet
 
-- **The first answer's wait for the provider's socket** (about 2 s): a
-  connection opened at the wake word, or kept warm, would save most of it.
-- **The same barge-in for Home Assistant's pipeline.** On a wall, Home
-  Assistant's answer is played by the satellite, not the page, and stopped
-  by its "stop" word; `barge-in.js` is ready for it once the answer plays in
-  the page (or the agent runs the same detector on the satellite's
-  microphone). Gemini has no "stop talking" message: our `interrupt` for it
-  does nothing, and the screen's drop of the rest of the old answer does the
-  work.
+- **Talking over a wall's answer with its real speaker** is not tested on a
+  device yet: CI's microphone is a WAV with no echo in it. How loud a wall's
+  own answer is in its microphone, and whether 2.5 times that is right, is
+  the first thing to look at on a real wall.
+- **Gemini has no "stop talking" message**: our `interrupt` for it does
+  nothing, and the screen's drop of the rest of the old answer does the work.
 - **Tablets and phones.** The Android and Apple apps' satellites still go to
-  Home Assistant; the admin offers wall screens only.
-- **A wall's echo canceling on the device.** The page asks the browser for
-  echo cancellation; a microphone array that cancels the speaker itself (the
-  reSpeaker's channel 0) helps further. Talking over an answer on a real
-  wall, with its speaker, is not tested yet.
+  Home Assistant; the admin offers wall screens only, and the barge-in above
+  is the wall's.
+- **The Voice PE and other Home Assistant speakers** keep their own behavior
+  (their "stop" word, their own follow-ups).
 - Gemini's usage figures were not reported on the free tier in the runs above,
   so its spend is not estimated.

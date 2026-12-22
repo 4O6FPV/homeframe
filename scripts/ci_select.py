@@ -678,8 +678,12 @@ def is_oidc_providers_trigger(path: str) -> bool:
 # the demo image and headless Chromium with a WAV for a microphone, against
 # the pretend provider) runs when one changes.
 REALTIME_BROWSER_FILES = ("scripts/realtime-voice-browser.sh", "tools/ci/realtime_browser.py",
+                          "tools/ci/ha_voice_browser.py",
                           "backend/homeframe/api/voice_realtime.py",
+                          "backend/homeframe/api/voice_screen.py",
                           "frontend/src/runtime/realtime-voice.js",
+                          "frontend/src/runtime/ha-voice-turns.js",
+                          "frontend/src/runtime/barge-in.js",
                           "frontend/src/runtime/intercom-audio.js",
                           "agent/hadash_agent/voice.py")
 

@@ -4,7 +4,9 @@
 # Chromium as the kitchen wall's kiosk, its microphone a WAV file. The page is
 # handed the wake word with the agent's own script, opens the server's
 # realtime session, streams the WAV, plays the answer and stops it when talked
-# over (tools/ci/realtime_browser.py says what is checked).
+# over (tools/ci/realtime_browser.py says what is checked); then, with the
+# pretend provider, the same wall on Home Assistant's pipeline, talked over
+# (tools/ci/ha_voice_browser.py).
 #
 #   scripts/realtime-voice-browser.sh [OUT]                 the pretend provider (CI)
 #   RT_KEY_FILE=~/.config/... RT_WAV=request.wav RT_MODEL=gpt-realtime-2.1-mini \
@@ -71,7 +73,8 @@ done
 [ "$made" -eq 1 ] || { echo "realtime-browser: no free subnet for the network"; exit 2; }
 
 STUB=()
-[ "$PROVIDER" = stub ] && STUB=(-e HOMEFRAME_REALTIME_STUB=1)
+# The pretend provider takes as long to open as a real one (RT_STUB_OPEN_MS).
+[ "$PROVIDER" = stub ] && STUB=(-e HOMEFRAME_REALTIME_STUB=1 -e "HOMEFRAME_REALTIME_STUB_OPEN_MS=${RT_STUB_OPEN_MS:-2000}")
 PUBLISH=()
 [ "${RT_BROWSER:-image}" = host ] && PUBLISH=(-p 127.0.0.1::8080)
 STARTED+=("$SERVER")
@@ -92,7 +95,10 @@ if [ "$PROVIDER" != stub ]; then
   [ -f "${RT_WAV:-}" ] && [ -f "${RT_KEY_FILE:-}" ] || { echo "realtime-browser: a live run needs RT_WAV and RT_KEY_FILE" >&2; exit 2; }
   cp "$RT_WAV" "$WAV"
 fi
-ARGS=(--provider "$PROVIDER" --model "${RT_MODEL:-}" --token-file /out/screens.json --wav /out/request.wav --out /out)
+# RT_COLD=1: no connection opened ahead (the screen reports no agent), as before #241's warm pool.
+COLD=()
+[ "${RT_COLD:-0}" = 1 ] && COLD=(--cold)
+ARGS=(--provider "$PROVIDER" --model "${RT_MODEL:-}" --token-file /out/screens.json --wav /out/request.wav --out /out "${COLD[@]}")
 
 echo "== the kitchen wall, ${PROVIDER}"
 rc=0
@@ -102,7 +108,7 @@ if [ "${RT_BROWSER:-image}" = host ]; then
   [ "$PROVIDER" != stub ] && KEY=(--key-file "$RT_KEY_FILE")
   "${RT_PYTHON:-python3}" -I tools/ci/realtime_browser.py --base "http://127.0.0.1:$PORT" \
     --provider "$PROVIDER" --model "${RT_MODEL:-}" --token-file "$OUT/screens.json" \
-    --wav "$WAV" --out "$OUT" "${KEY[@]}" 2>&1 | tee "$OUT/browser.log"
+    --wav "$WAV" --out "$OUT" "${KEY[@]}" "${COLD[@]}" 2>&1 | tee "$OUT/browser.log"
   rc=${PIPESTATUS[0]}
 else
   MOUNT=()
@@ -117,6 +123,28 @@ else
     "$PW_IMAGE" python3 -I /w/tools/ci/realtime_browser.py --base http://homeframe.rt.internal:8080 \
     "${ARGS[@]}" 2>&1 | tee "$OUT/browser.log"
   rc=${PIPESTATUS[0]}
+fi
+
+# Home Assistant's pipeline on the same wall (CI only): talked over, its
+# answer stops and a new turn starts (tools/ci/ha_voice_browser.py: the
+# agent's own code, a pretend satellite, the same page and server).
+if [ "$PROVIDER" = stub ]; then
+  echo "== the kitchen wall, Home Assistant's pipeline talked over"
+  if [ "${RT_BROWSER:-image}" = host ]; then
+    "${RT_PYTHON:-python3}" -I tools/ci/ha_voice_browser.py --base "http://127.0.0.1:$PORT" \
+      --token-file "$OUT/screens.json" --wav "$OUT/ha-request.wav" --out "$OUT" 2>&1 | tee "$OUT/ha-browser.log"
+    ha=${PIPESTATUS[0]}
+  else
+    docker run --rm --name "rt-ha-browser-$RUN" "${LIMITS[@]}" --ipc=host --network "$NET" \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+      -v "$ROOT/tools/ci/realtime_browser.py:/w/tools/ci/realtime_browser.py:ro" \
+      -v "$ROOT/tools/ci/ha_voice_browser.py:/w/tools/ci/ha_voice_browser.py:ro" \
+      -v "$ROOT/agent:/w/agent:ro" -v "$OUT:/out" \
+      "$PW_IMAGE" python3 -I /w/tools/ci/ha_voice_browser.py --base http://homeframe.rt.internal:8080 \
+      --token-file /out/screens.json --wav /out/ha-request.wav --out /out 2>&1 | tee "$OUT/ha-browser.log"
+    ha=${PIPESTATUS[0]}
+  fi
+  [ "$ha" -eq 0 ] || rc=1
 fi
 
 # The server's own word for what was switched, and by whom (ha/service.py

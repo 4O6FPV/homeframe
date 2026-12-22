@@ -54,6 +54,7 @@ INSTRUMENT = """
   window.__rt = log;
   const now = () => Math.round(performance.now() - log.t0);
   window.addEventListener('homeframe-voice', (e) => log.states.push({ at: now(), ...e.detail }));
+  window.addEventListener('homeframe-realtime', () => { if (log.wakeAt === undefined) log.wakeAt = now(); });
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...args) {
     log.played.push({ at: now(), seconds: this.buffer ? this.buffer.duration : 0,
@@ -68,7 +69,8 @@ INSTRUMENT = """
   const media = navigator.mediaDevices;
   if (media && media.getUserMedia) {
     const ask = media.getUserMedia.bind(media);
-    media.getUserMedia = (c) => ask(c).catch((e) => { log.micError = String(e && (e.name + ': ' + e.message)); throw e; });
+    media.getUserMedia = (c) => ask(c).then((s) => { if (log.micAt === undefined) log.micAt = now(); return s; })
+      .catch((e) => { log.micError = String(e && (e.name + ': ' + e.message)); throw e; });
   } else {
     log.micError = 'no mediaDevices (not a secure page?)';
   }
@@ -80,6 +82,7 @@ INSTRUMENT = """
       socket.addEventListener('message', (e) => {
         if (typeof e.data === 'string') log.texts.push(e.data);
       });
+      socket.addEventListener('open', () => { if (log.openAt === undefined) log.openAt = now(); });
       socket.addEventListener('close', (e) => { log.closed = { at: now(), code: e.code }; });
     }
     return socket;
@@ -130,6 +133,28 @@ def speech_end(path: Path) -> float:
     return last
 
 
+def timings(got: dict[str, Any], speech_end_s: float) -> dict[str, Any]:
+    """Where the time between the wake word and the answer's first sound
+    went, in ms after the wake word (the agent's `homeframe-realtime`): the
+    microphone open (the WAV starts playing then), the session's socket
+    open (the server answers once the provider is ready), the first sound;
+    and the first sound after the request's speech ended."""
+    wake = got.get("wakeAt")
+    if wake is None:
+        return {"first_audio_ms_after_wake": None}
+
+    def after(at: Any) -> int | None:
+        return None if at is None else round(at - wake)
+
+    first = got["played"][0]["at"] if got["played"] else None
+    mic = got.get("micAt")
+    spoken_end = None if mic is None else mic + speech_end_s * 1000
+    return {"mic_open_ms": after(mic), "socket_open_ms": after(got.get("openAt")),
+            "first_audio_ms_after_wake": after(first),
+            "first_audio_ms_after_speech": None if first is None or spoken_end is None
+            else round(first - spoken_end)}
+
+
 def loopback(base: str) -> str:
     """The server on this machine's own loopback address: a page there is a
     secure page, so the browser gives it a microphone (a wall's kiosk is told
@@ -168,6 +193,18 @@ def loopback(base: str) -> str:
 
     threading.Thread(target=serve, daemon=True).start()
     return f"http://127.0.0.1:{listener.getsockname()[1]}"
+
+
+def agent_report(base: str, token: str) -> None:
+    body = {"screen_state": "on", "voice": {
+        "service": "running", "why": None, "connected": True, "installed": True,
+        "supported": True, "volume": 60, "realtime": True}}
+    request = urllib.request.Request(base.rstrip("/") + "/api/agent/report",
+                                     data=json.dumps(body).encode(), method="POST", headers={
+                                         "Content-Type": "application/json",
+                                         "X-Panel-Token": token})
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - the test server
+        response.read()
 
 
 class Admin:
@@ -212,6 +249,8 @@ def main() -> int:
     parser.add_argument("--key-file", type=Path)
     parser.add_argument("--out", type=Path, default=Path("."))
     parser.add_argument("--seconds", type=float, default=25.0)
+    parser.add_argument("--cold", action="store_true",
+                        help="no connection opened ahead: the screen reports no agent")
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT / "agent"))
     from hadash_agent.voice import realtime_script
@@ -243,6 +282,7 @@ def main() -> int:
     page_base = loopback(args.base)
 
     failures: list[str] = []
+    warm_wait: float | None = None
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
@@ -262,6 +302,19 @@ def main() -> int:
             print("\n".join(console[-20:]))
             raise
         page.wait_for_timeout(1500)
+        if not args.cold:
+            # What the kitchen's agent says (agent service.py report): its
+            # screen is on and its satellite hands the wake word over. Then
+            # the server opens a connection ahead for it (voice/realtime/warm.py).
+            agent_report(args.base, token)
+            asked = time.monotonic()
+            while time.monotonic() - asked < 30:
+                if SCREEN in (admin.call("GET", "/api/voice/realtime").get("warm") or []):
+                    warm_wait = round(time.monotonic() - asked, 2)
+                    break
+                time.sleep(0.25)
+            else:
+                failures.append("no connection was opened ahead for the kitchen wall")
         # The agent's own words, at the wake word (agent voice.py).
         assert page.evaluate(realtime_script()) == "ok"
         started = time.monotonic()
@@ -287,7 +340,7 @@ def main() -> int:
 
     states = [s["state"] for s in got["states"]]
     played = sum(p["seconds"] for p in got["played"])
-    first_audio_ms = got["played"][0]["at"] if got["played"] else None
+    timing = timings(got, marks["first_speech_end"])
     said = [json.loads(t).get("text") for t in got["texts"]
             if json.loads(t).get("type") == "said"]
     if "/api/voice/realtime/session" not in str(got.get("session")):
@@ -302,6 +355,9 @@ def main() -> int:
         failures.append("the answer was not played at 24 kHz")
     if key in json.dumps(got):
         failures.append("the provider key reached the page")
+    if not args.cold and not live and (timing.get("socket_open_ms") or 1e9) > 1000:
+        failures.append(f"the session waited for the provider ({timing.get('socket_open_ms')} ms)"
+                        " though a connection was opened ahead")
     if not live:
         if got["stopped"] == 0:
             failures.append("talking over the answer did not stop it")
@@ -313,7 +369,7 @@ def main() -> int:
     result = {
         "provider": args.provider, "model": args.model or None, "states": states,
         "answer_played_s": round(played, 2), "pieces_stopped": got["stopped"],
-        "first_audio_ms_after_wake": first_audio_ms, "said": said,
+        "warm": not args.cold, "warm_ready_s": warm_wait, **timing, "said": said,
         "wav_speech_end_s": round(marks["first_speech_end"], 2),
         "closed": got.get("closed"), "mic_error": got.get("micError"),
         "console": console[-15:], "failures": failures,

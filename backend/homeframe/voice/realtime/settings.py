@@ -4,6 +4,10 @@
   provider's first, catalog.py).
 - `screens`: the screens that may use it, picked one by one. A screen not
   listed keeps the house's usual voice assistant (Home Assistant's pipeline).
+- `follow_up`: after an answer, listen again without the wake word only when
+  it asked something back (`asked`, the default), or after every answer
+  (`always`). One setting for realtime voice and Home Assistant's pipeline
+  on the wall screens (docs/REALTIME-VOICE.md "One way to talk").
 - `sensitive`: an adult's explicit permission for the realtime assistant to
   reach a lock, the garage or the alarm. None (the default) means never;
   even with it, only a voice the house recognizes as a grown-up's gets it
@@ -44,6 +48,7 @@ class RealtimeSettings(BaseModel):
     model: str = Field(default="", max_length=80, pattern=r"^[A-Za-z0-9._-]*$")
     voice: str = Field(default="", max_length=40, pattern=r"^[A-Za-z0-9_-]*$")
     screens: list[str] = Field(default_factory=list, max_length=SCREENS_MAX)
+    follow_up: Literal["asked", "always"] = "asked"
     sensitive: SensitiveGrant | None = None
 
     def chosen_model(self) -> str:

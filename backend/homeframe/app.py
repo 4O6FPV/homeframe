@@ -139,6 +139,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from homeframe.house_records import remind as warranty_reminders
 
     warranties = asyncio.create_task(warranty_reminders.run(ctx))
+    # Realtime voice's connections opened ahead for the screens (#241,
+    # voice/realtime/warm.py): nothing is opened while it is off.
+    from homeframe.voice.realtime import warm as realtime_warm
+
+    warm_voice = asyncio.create_task(realtime_warm.run(ctx))
     legacy = ctx.panels.legacy_token_panels()
     if legacy:
         # Each of these still costs an Argon2 verify per junk token until it
@@ -342,6 +347,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         warranties.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await warranties
+        warm_voice.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await warm_voice
         ctx.household_report.flush()
         await tablet_app.stop()
         await chores_of(ctx).stop()

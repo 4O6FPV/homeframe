@@ -149,3 +149,43 @@ describe('talking over an answer, decided on the screen', () => {
     voice.stop();
   });
 });
+
+describe('the follow-up setting, the same as Home Assistant\'s pipeline', () => {
+  afterEach(() => vi.useRealTimers());
+
+  async function answered(followUp, text) {
+    vi.useFakeTimers();
+    const w = world();
+    const voice = createRealtimeVoice({ win: w.win, mic: w.mic, quietMs: 8000 });
+    await voice.start();
+    const [socket] = w.sockets;
+    socket.open();
+    socket.hear(JSON.stringify({ type: 'hello', follow_up: followUp }));
+    socket.hear(JSON.stringify({ type: 'said', text }));
+    socket.hear(pcm(2400, 100).buffer);
+    socket.hear(JSON.stringify({ type: 'done' }));
+    w.nodes.forEach((n) => n.onended?.());
+    return { w, voice, socket };
+  }
+
+  it('asked: an answer that asks nothing back ends the conversation', async () => {
+    const { voice, socket } = await answered('asked', 'The kitchen light is on.');
+    vi.advanceTimersByTime(2000);
+    expect(socket.sent.at(-1)).toBe(JSON.stringify({ type: 'bye' }));
+    expect(voice.active).toBe(false);
+  });
+
+  it('asked: a question keeps listening for the follow-up window', async () => {
+    const { voice } = await answered('asked', 'Which light, the main one or the lamp?');
+    vi.advanceTimersByTime(2000);
+    expect(voice.active).toBe(true);
+    voice.stop();
+  });
+
+  it('always: every answer keeps listening', async () => {
+    const { voice } = await answered('always', 'The kitchen light is on.');
+    vi.advanceTimersByTime(2000);
+    expect(voice.active).toBe(true);
+    voice.stop();
+  });
+});

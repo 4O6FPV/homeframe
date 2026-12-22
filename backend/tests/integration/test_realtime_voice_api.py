@@ -346,3 +346,72 @@ def test_a_page_without_a_microphone_hands_back(
             while True:
                 ws.receive_text()
     assert _handbacks(screen) == ["kitchen"]
+
+
+# --- one way to talk: the follow-up setting and talking over Home Assistant ----------------
+
+
+def test_one_follow_up_setting_for_realtime_and_home_assistants_pipeline(
+        admin_client: AdminClient, screen) -> None:
+    assert admin_client.get("/api/voice/realtime").json()["follow_up"] == "asked"
+    assert _agent_voice(admin_client, screen["token"])["follow_up"] == "asked"
+    screen["told"].clear()
+    save(admin_client, enabled=False, follow_up="always")
+    # Every wall hears it, realtime on or not: Home Assistant's pipeline uses it too.
+    assert _agent_voice(admin_client, screen["token"])["follow_up"] == "always"
+    assert [d["settings"]["follow_up"] for _p, d in screen["told"] if d.get("type") == "voice"]
+    assert admin_client.put("/api/voice/realtime", json={
+        "enabled": False, "follow_up": "sometimes"}).status_code == 422
+    # The realtime session says it to the page first.
+    save(admin_client, keys={"openai": FAKE_KEY}, follow_up="always")
+    FakeProvider.script = []
+    got = _talk(admin_client, screen["token"])
+    assert got[0] == {"type": "hello", "follow_up": "always"}
+
+
+def _barge(admin: AdminClient, token: str | None, csrf: bool = True) -> int:
+    with without_session(admin) as anon:
+        headers = {"X-Panel-Token": token} if token else {}
+        if csrf:
+            anon.cookies.set("hadash_csrf", "csrf-test")
+            headers["X-CSRF-Token"] = "csrf-test"
+        return anon.post("/api/voice/screen/barge-in", json={}, headers=headers).status_code
+
+
+def test_talking_over_home_assistants_answer_tells_the_walls_agent(
+        admin_client: AdminClient, screen) -> None:
+    assert _barge(admin_client, screen["token"]) == 200
+    assert ("kitchen", {"type": "voice_turn", "action": "barge_in"}) in screen["told"]
+    screen["told"].clear()
+    assert _barge(admin_client, None) == 401
+    assert _barge(admin_client, screen["token"], csrf=False) == 403
+    assert screen["told"] == []
+
+
+def test_a_tablet_cannot_ask_a_wall_agent_to_stop(admin_client: AdminClient, screen) -> None:
+    assert admin_client.post("/api/panels", json={"id": "tab", "name": "Tab"}).status_code == 201
+    token = admin_client.post("/api/panels/tab/token").json()["token"]
+    with without_session(admin_client) as anon:
+        anon.post("/api/agent/report", json=ANDROID, headers={"X-Panel-Token": token})
+    assert _barge(admin_client, token) == 409
+
+
+def test_a_wall_gets_a_connection_opened_ahead_and_the_session_uses_it(
+        admin_client: AdminClient, screen, app) -> None:
+    from homeframe.voice.realtime.warm import pool_of
+
+    save(admin_client, keys={"openai": FAKE_KEY})
+    pool = pool_of(app.state.ctx)
+    assert pool.wanted() == {}            # its agent has not said it hands over, nor a page
+    with without_session(admin_client) as anon:
+        anon.post("/api/agent/report", headers={"X-Panel-Token": screen["token"]},
+                  json={**WALL, "voice": {"service": "running", "realtime": True}})
+    ctx = app.state.ctx
+    real = ctx.directives.has_browser
+    ctx.directives.has_browser = lambda panel_id: panel_id == "kitchen"
+    try:
+        assert list(pool.wanted()) == ["kitchen"]
+        save(admin_client, enabled=False)
+        assert pool.wanted() == {}
+    finally:
+        ctx.directives.has_browser = real

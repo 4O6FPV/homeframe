@@ -10,6 +10,11 @@
  * picked screen talks to the provider through the server (runtime
  * realtime-voice.js). While no key is stored, or the provider just failed,
  * the screens use Home Assistant's pipeline, and this says so and why.
+ *
+ * Follow-up questions: one setting for every wall screen, realtime or Home
+ * Assistant's pipeline (runtime realtime-voice.js, agent voice.py): listen
+ * again without the wake word when the answer asks something back, or after
+ * every answer.
  */
 
 import { useEffect, useState } from 'react';
@@ -53,6 +58,7 @@ export function VoiceRealtime() {
         model: form.model,
         voice: form.voice,
         screens: form.screens,
+        follow_up: form.follow_up ?? 'asked',
         allow_sensitive: form.sensitive !== null,
         keys: { [form.provider]: key ? key.trim() : null },
       });
@@ -121,6 +127,17 @@ export function VoiceRealtime() {
           <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
         </Field>
       </div>
+      <Field as="div" label={t('admin.voiceRealtime.followUp.title')} hint={t('admin.voiceRealtime.followUp.hint')}>
+        <Segmented
+          label={t('admin.voiceRealtime.followUp.title')}
+          value={form.follow_up ?? 'asked'}
+          onChange={(follow_up) => set({ follow_up })}
+          options={[
+            { value: 'asked' as const, label: t('admin.voiceRealtime.followUp.asked') },
+            { value: 'always' as const, label: t('admin.voiceRealtime.followUp.always') },
+          ]}
+        />
+      </Field>
       <FieldGroup legend={t('admin.voiceRealtime.sensitive.title')} hint={t('admin.voiceRealtime.sensitive.hint')}>
         <Check
           label={t('admin.voiceRealtime.sensitive.on')}
