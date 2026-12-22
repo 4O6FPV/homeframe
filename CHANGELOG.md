@@ -81,6 +81,10 @@ would notice adds a line here; the release moves them under a new version.
   before the usual waking time takes the morning wake back. A dimmer that
   reports its turn in many small steps counts as one turn by hand, so the
   morning leaves that light on.
+- **Voice ID by room:** a voice ID helper can write `name@epoch@score@room`. When it
+  says the voice was heard in another room than the one asking, Homeframe treats
+  the speaker as unknown, so a command in one room never borrows a person
+  recognized a moment earlier in another. `name@epoch` works as before.
 - **Direct weather warnings in Home Assistant (#240):** the warnings Homeframe
   reads itself (NWS, DWD, MeteoAlarm) reach Home Assistant through the
   integration: a Weather warnings sensor with the list as attributes, and an

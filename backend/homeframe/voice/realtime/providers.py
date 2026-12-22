@@ -52,6 +52,11 @@ class Event:
 class ProviderError(RuntimeError):
     """The provider refused or broke off; the message never holds the key."""
 
+    def __init__(self, message: str = "") -> None:
+        super().__init__(message)
+        #: What the provider said, for the admin: its own words, never a traceback.
+        self.said = " ".join(str(message).split())[:200]
+
 
 Connect = Callable[..., Awaitable[Any]]
 

@@ -764,7 +764,9 @@ house's full assistant for that request. Off by default; to use it:
 1. Under **Permissions → Scoped voice**, set **The house's voice ID** to the
    entity whose state names who spoke last: a `person.*`, a person's name, or
    `name@<unix time>` (the form some voice-ID speech-to-text add-ons write to an
-   `input_text`). The word counts for 45 seconds.
+   `input_text`). The word counts for 45 seconds. A helper may add the match
+   score and the room it heard the voice in, `name@<unix time>@<score>@<area>`:
+   a voice heard in another room than the one asking then counts as nobody.
 2. Under the Kid profile's Voice section, turn on **A grown-up's voice gets full
    access**.
 

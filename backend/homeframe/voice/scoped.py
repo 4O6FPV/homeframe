@@ -241,7 +241,7 @@ class ScopedVoice:
         if permissions is None or policy.ended:
             return policy, None
         candidates = [str(body["person"])] if body.get("person") else []
-        heard = self._voice_id(permissions.get().voice_speaker_entity)
+        heard = self._voice_id(permissions.get().voice_speaker_entity, policy.room)
         if heard:
             candidates.append(heard)
         for candidate in candidates:
@@ -270,7 +270,7 @@ class ScopedVoice:
         that: when either one names somebody the house knows who is not a
         grown-up, nobody is. None: nobody recognized."""
         candidates = [str(body["person"])] if body.get("person") else []
-        heard = self.heard_speaker()
+        heard = self.heard_speaker(body)
         if heard:
             candidates.append(heard)
         known = [(c, _person_record(self._ctx, c)) for c in candidates]
@@ -279,13 +279,15 @@ class ScopedVoice:
             return None
         return known[0][1]
 
-    def heard_speaker(self) -> str | None:
-        """Who the house's voice ID heard just now, if it is set up."""
+    def heard_speaker(self, body: dict[str, Any] | None = None) -> str | None:
+        """Who the house's voice ID heard just now, if it is set up; with the
+        request (`body`), only a voice heard in the room that asked."""
         permissions = self._permissions()
         if permissions is None:
             return None
         try:
-            return self._voice_id(permissions.get().voice_speaker_entity)
+            room = self._asking_room(body) if body is not None else None
+            return self._voice_id(permissions.get().voice_speaker_entity, room)
         except Exception:  # noqa: BLE001 - no voice ID is nobody known
             return None
 
@@ -359,7 +361,7 @@ class ScopedVoice:
         candidates = []
         if body.get("person"):
             candidates.append(str(body["person"]))
-        heard = self._voice_id(config.voice_speaker_entity)
+        heard = self._voice_id(config.voice_speaker_entity, policy.room)
         if heard:
             candidates.append(heard)
         for candidate in candidates:
@@ -367,8 +369,19 @@ class ScopedVoice:
                 return candidate
         return None
 
-    def _voice_id(self, entity_id: str) -> str | None:
-        """Who the house's voice ID heard last, if it was just now."""
+    def _asking_room(self, body: dict[str, Any]) -> str | None:
+        try:
+            return self._room_of(str(body.get("panel") or "") or None, body)
+        except Exception:  # noqa: BLE001 - an unplaced request
+            return None
+
+    def _voice_id(self, entity_id: str, room: str | None = None) -> str | None:
+        """Who the house's voice ID heard last, if it was just now.
+
+        The value is `name@epoch`, optionally `@score@room` after it (#240):
+        when both the voice's room and the asking `room` are known and differ,
+        it was somebody else's command in another room, so nobody is known.
+        The score is the voice ID's own; it decides who before writing a name."""
         if not entity_id:
             return None
         states = getattr(self._ctx, "states", None)
@@ -378,7 +391,12 @@ class ScopedVoice:
         value = str(state.get("state") or "").strip()
         if not value or value in ("unknown", "unavailable"):
             return None
-        name, _, epoch = value.rpartition("@") if "@" in value else (value, "", "")
+        parts = value.split("@")
+        name = parts[0]
+        epoch = parts[1] if len(parts) > 1 else ""
+        heard_in = parts[3].strip() if len(parts) > 3 else ""
+        if room and heard_in and heard_in != room:
+            return None
         now = self._clock()
         if epoch:
             try:

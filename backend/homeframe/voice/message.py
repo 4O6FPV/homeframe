@@ -75,7 +75,7 @@ class VoiceMessages:
         from homeframe.voice.scoped import scoped_voice_of
 
         service = self._service()
-        heard_by_voice_id = scoped_voice_of(self._ctx).heard_speaker()
+        heard_by_voice_id = scoped_voice_of(self._ctx).heard_speaker(body)
         for said in (str(body.get("person") or "").strip(), heard_by_voice_id):
             if not said:
                 continue

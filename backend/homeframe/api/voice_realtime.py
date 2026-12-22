@@ -199,10 +199,15 @@ async def test_provider(
 
 
 def _failure(exc: Exception) -> str:
+    """What the admin is told: the provider's own words, never an exception's
+    text (an OSError's names addresses and files on this server)."""
     if isinstance(exc, TimeoutError):
         return "The provider did not answer in time."
-    text = str(exc) or "The provider refused."
-    return f"The provider refused: {text[:200]}"
+    if isinstance(exc, realtime_providers.ProviderError) and exc.said:
+        return f"The provider refused: {exc.said}"
+    if isinstance(exc, OSError):
+        return "Couldn't reach the provider."
+    return "The provider refused."
 
 
 # --- a screen's conversation -----------------------------------------------------------

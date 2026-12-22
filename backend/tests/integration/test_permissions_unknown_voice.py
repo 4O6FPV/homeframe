@@ -128,3 +128,20 @@ def test_a_grant_to_a_lock_never_works_by_voice(app, admin_client, house, people
     heard(people, "mia")
     answer = check(admin_client, house, "HassTurnOff", "lock.front_door")
     assert answer["allow"] is False and answer["why"] == "sensitive"
+
+
+@pytest.mark.adversarial
+def test_a_voice_heard_in_another_room_is_nobody(app, admin_client, house, people) -> None:
+    """#240: the voice ID says where it heard the voice. Alex just spoke in the
+    office; the playroom tablet asking now is somebody else, so the cautious
+    profile, not Alex's."""
+    put(admin_client, screens={"panel:playroom": {"profile": "adult", "unknown_voice": "guest"}},
+        voice_speaker_entity=SPEAKER)
+    people.value = f"alex@{time.time():.0f}@0.91@office"
+    assert check(admin_client, house, "HassTurnOff", "lock.front_door")["allow"] is False
+    # Heard here: Alex.
+    people.value = f"alex@{time.time():.0f}@0.91@playroom"
+    assert check(admin_client, house, "HassTurnOff", "lock.front_door")["allow"] is True
+    # A voice ID that doesn't say where: as before.
+    people.value = f"alex@{time.time():.0f}@0.91@"
+    assert check(admin_client, house, "HassTurnOff", "lock.front_door")["allow"] is True
