@@ -63,7 +63,7 @@ describe('the theme gallery', () => {
   it('draws each theme on the house’s board, wearing that theme, and says who wears what', async () => {
     gallery();
     const artifact = await screen.findByRole('listitem', { name: 'Artifact' });
-    const frame = within(artifact).getByTitle('Artifact on Kitchen board');
+    const frame = await within(artifact).findByTitle('Artifact on Kitchen board');
     expect(frame.getAttribute('src')).toBe('/dashboards/kitchen?phase=day&theme=artifact&device=wall');
     expect(within(artifact).getByText('House theme')).toBeTruthy();
     expect(within(artifact).getByText('1 screen')).toBeTruthy();
@@ -75,7 +75,7 @@ describe('the theme gallery', () => {
 
   it('switches every frame’s stage by message, without reloading it', async () => {
     gallery();
-    const frame = within(await screen.findByRole('listitem', { name: 'Linen' })).getByTitle('Linen on Kitchen board') as HTMLIFrameElement;
+    const frame = await within(await screen.findByRole('listitem', { name: 'Linen' })).findByTitle('Linen on Kitchen board') as HTMLIFrameElement;
     const src = frame.getAttribute('src');
     const post = vi.fn();
     Object.defineProperty(frame, 'contentWindow', { value: { postMessage: post }, configurable: true });
@@ -88,7 +88,7 @@ describe('the theme gallery', () => {
 
   it('shows the other devices: a 16:9 wall, a TV and a phone', async () => {
     gallery();
-    await screen.findByRole('listitem', { name: 'Linen' });
+    await within(await screen.findByRole('listitem', { name: 'Linen' })).findByTitle('Linen on Kitchen board');
     fireEvent.click(within(screen.getByRole('group', { name: 'Device' })).getByRole('button', { name: 'TV' }));
     expect(within(card('Linen')).getByTitle('Linen on Kitchen board').getAttribute('src')).toContain('device=tv');
     fireEvent.click(within(screen.getByRole('group', { name: 'Device' })).getByRole('button', { name: 'Phone' }));
@@ -183,7 +183,8 @@ describe('the theme gallery', () => {
     mocks.listThemes.mockResolvedValue({ themes: many, assignments: assignments({ house: 'a' }) });
     gallery();
     await screen.findByRole('listitem', { name: 'Theme E' });
-    expect(document.querySelectorAll('iframe')).toHaveLength(3);
+    // A frame needs its card's slot and its board, which loads on its own (#292).
+    await waitFor(() => expect(document.querySelectorAll('iframe')).toHaveLength(3));
     expect(within(card('Theme D')).queryByTitle(/Theme D on/)).toBeNull();
     // pointed at, Theme E goes live in place of the frame live longest
     fireEvent.pointerEnter(card('Theme E').querySelector('.hda-theme__stage')!);
