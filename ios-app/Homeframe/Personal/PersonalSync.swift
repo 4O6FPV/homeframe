@@ -192,6 +192,25 @@ final class PersonalSync {
         return .done(entry)
     }
 
+    /// A code that links this person's Signal: or the server's words for why not
+    /// (nil: it did not answer).
+    enum SignalCoded: Equatable {
+        case made(ChatLink)
+        case failed(String?)
+    }
+
+    func signalCode() async -> SignalCoded { await chatCode(signal: true) }
+    func telegramCode() async -> SignalCoded { await chatCode(signal: false) }
+
+    private func chatCode(signal: Bool) async -> SignalCoded {
+        let sent = signal ? await client()?.signalCode() : await client()?.telegramCode()
+        guard let result = sent, result.status != nil else { return .failed(nil) }
+        guard result.ok, let made = ChatLink.parse(result.object, site: signal ? "https://signal.me/" : "https://t.me/") else {
+            return .failed(result.detail.map { String($0.prefix(200)) })
+        }
+        return .made(made)
+    }
+
     /// What an answer of `GET /api/agent/personal` means for the phone.
     @discardableResult
     func absorb(_ object: [String: Any]) async -> Int {

@@ -13,6 +13,16 @@ final class QuickInboxLogicTests: XCTestCase {
 
     private func at(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
 
+    func testAChatLinkCodeIsReadAndOnlyASignalAddressIsOpened() {
+        let ok = ChatLink.parse(["code": "K7MQ2X", "bot": "+15550100", "link": "https://signal.me/#p/+15550100"])
+        XCTAssertEqual(ok, ChatLink(code: "K7MQ2X", number: "+15550100", link: URL(string: "https://signal.me/#p/+15550100")))
+        XCTAssertNil(ChatLink.parse(["code": "K7MQ2X", "bot": "+15550100", "link": "https://evil.example/x"])?.link)
+        let tg = ChatLink.parse(["code": "K7MQ2X", "bot": "homeframe_bot", "link": "https://t.me/homeframe_bot?start=K7MQ2X"], site: "https://t.me/")
+        XCTAssertEqual(tg?.link, URL(string: "https://t.me/homeframe_bot?start=K7MQ2X"))
+        XCTAssertNil(ChatLink.parse(["code": "K7MQ2X", "link": "https://t.me/x"])?.link)
+        XCTAssertNil(ChatLink.parse(["detail": "Turn on Signal"]))
+    }
+
     func testAnInboxItemIsNewsOnceAndAgainWhenItProposesMore() {
         let waiting = InboxWaiting.parseAll([
             ["id": "flyer-1", "count": 3, "headline": "3 things from the school flyer", "at": "x"],

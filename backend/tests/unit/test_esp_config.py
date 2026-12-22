@@ -476,3 +476,44 @@ def test_the_rows_fit_the_panel(board: str, case: str) -> None:
         assert lay.info_w + lay.pane_w + 2 * lay.pad + lay.gap <= size.width
     else:
         assert lay.info_h + lay.pane_h + 2 * lay.pad + lay.gap <= size.height
+
+
+# --- mounted upside down (#286) -------------------------------------------------------
+
+def _touch_transform(board_id: str, rotation: int) -> dict:
+    spec = Spec(id="s", name="S", model=board_id, server="http://192.0.2.10:8080",
+                rotation=rotation)
+    doc = yaml.load(config_yaml(spec), Loader=Loader)  # noqa: S506 - a test reading its own YAML
+    return doc["touchscreen"][0].get("transform", {})
+
+
+@pytest.mark.parametrize("board_id", sorted(BOARDS))
+def test_upside_down_flips_both_mirrors_of_the_boards_own_transform(board_id: str) -> None:
+    own = _touch_transform(board_id, 0)
+    flipped = _touch_transform(board_id, 180)
+    assert flipped == {
+        "swap_xy": own.get("swap_xy", False),
+        "mirror_x": not own.get("mirror_x", False),
+        "mirror_y": not own.get("mirror_y", False),
+    }
+
+
+@pytest.mark.parametrize("board_id", sorted(BOARDS))
+def test_the_rotation_is_lvgls_and_the_default_config_is_untouched(board_id: str) -> None:
+    base = Spec(id="s", name="S", model=board_id, server="http://192.0.2.10:8080")
+    plain = config_yaml(base)
+    assert "rotation" not in plain
+    assert BOARDS[board_id].touchscreen in plain
+    turned = config_yaml(Spec(**{**base.__dict__, "rotation": 180}))
+    assert yaml.load(turned, Loader=Loader)["lvgl"]["rotation"] == 180  # noqa: S506
+    # Nothing else changes: the touchscreen block and the rotation line.
+    assert len(turned.splitlines()) - len(plain.splitlines()) in (1, 5)
+
+
+def test_a_quarter_turn_is_not_offered_and_a_bad_rotation_is_refused() -> None:
+    from homeframe.esp.models import EspScreen
+
+    assert all(b.rotations == (0, 180) for b in BOARDS.values())
+    with pytest.raises(ValueError):
+        EspScreen(id="a", name="A", model="guition_4848s040", rotation=90)
+    assert EspScreen(id="a", name="A", model="guition_4848s040", rotation=180).rotation == 180

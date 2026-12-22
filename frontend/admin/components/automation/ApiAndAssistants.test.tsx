@@ -205,4 +205,26 @@ describe('ApiAndAssistants', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'Turn down what Desk assistant asks' }));
     await waitFor(() => expect(mocked.denyAssistantRequest).toHaveBeenCalledWith(asked.id));
   });
+
+  it('shows who must be home or away in a proposed rule, by name', async () => {
+    const proposed = {
+      id: '0123456789abcdee', kind: 'rule', owner_id: ASSISTANT.id, owner_kind: 'assistant',
+      name: 'Desk assistant', reason: 'Quiet while Sam sleeps', created_at: '2026-12-21T10:00:00+00:00',
+      rule: {
+        name: 'Hall light', trigger: { type: 'entity_state', entity_id: 'binary_sensor.door', to: 'on' },
+        conditions: [
+          { type: 'entity_state', entity_id: 'person.alex', state: 'home' },
+          { type: 'entity_state', entity_id: 'person.sam', state_not: 'home' },
+        ],
+        action: { type: 'toast', message: 'Door' }, scope: { kind: 'global' },
+      },
+      names: { people: { 'person.alex': 'Alex', 'person.sam': 'Sam' } },
+    };
+    mocked.listAssistantRequests.mockResolvedValue({ requests: [proposed] });
+    render(<ApiAndAssistants />);
+    const list = await screen.findByRole('list', { name: 'Assistants are asking' });
+    expect(within(list).getByText('Only while these people are home: Alex.')).toBeTruthy();
+    expect(within(list).getByText('Only while these people are away: Sam.')).toBeTruthy();
+    expect(within(list).queryByText(/person\./)).toBeNull();
+  });
 });

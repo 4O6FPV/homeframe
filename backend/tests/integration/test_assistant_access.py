@@ -294,6 +294,44 @@ def test_a_proposed_rule_waits_then_an_approval_saves_it(on) -> None:
     assert any("approved a rule proposed by “Helper”" in s for s in sentences(on))
 
 
+def test_a_proposed_rule_can_say_who_must_be_home(on, app) -> None:
+    """The board presence rules' selectors (who is home, who is away) in a
+    proposal: stored as the rule's conditions, shown to the adult by name,
+    and saved with the rule on approval."""
+    from homeframe.models.person import Person
+
+    app.state.ctx.people.save(
+        Person(id="person_alex", entity_id="person.alex", display_name="Alex"))
+    _key_id, token = make_key(on, ["read", "rules"])
+    made = tool(on, token, "propose_rule", **{
+        **RULE, "presence": {"persons_home": ["person.alex"], "persons_away": ["person.sam"]},
+    })
+    assert made["ok"] is True, made
+    (request,) = waiting(on)
+    conditions = request["rule"]["conditions"]
+    assert [(c["entity_id"], c.get("state"), c.get("state_not")) for c in conditions] == [
+        ("person.alex", "home", None), ("person.sam", None, "home")]
+    # By the name people go by; a person the house does not know is not shown as an id.
+    assert request["names"]["people"] == {"person.alex": "Alex"}
+    assert on.post(f"/api/automation/requests/{request['id']}/approve", json={}).status_code == 200
+    (rule,) = on.get("/api/rules").json()["rules"]
+    assert [c["entity_id"] for c in rule["conditions"]] == ["person.alex", "person.sam"]
+
+
+@pytest.mark.parametrize("presence", [
+    {"household": "nobody_home"},
+    {"viewer": "person.alex"},
+    {"viewer_home": True},
+    {"network": "local"},
+    {"persons_home": ["light.kitchen"]},
+])
+def test_a_proposed_rules_presence_is_refused_where_a_rule_cannot_say_it(on, presence) -> None:
+    _key_id, token = make_key(on, ["read", "rules"])
+    refused = tool(on, token, "propose_rule", **{**RULE, "presence": presence})
+    assert "error" in refused, refused
+    assert waiting(on) == []
+
+
 @pytest.mark.parametrize("action", [
     {"type": "call_service", "service": "lock.unlock",
      "service_data": {"entity_id": "lock.front_door"}},

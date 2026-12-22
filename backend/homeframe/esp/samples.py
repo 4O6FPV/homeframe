@@ -138,6 +138,13 @@ def samples() -> dict[str, Spec]:
                 timezone="America/Chicago" if case in ("one-light", "standalone") else None,
                 words=WORDS.get(case, ScreenWords()),
             )
+    # The same full room, mounted upside down, on every board.
+    for board in BOARDS:
+        screen_id = f"mounted-{board.replace('_', '-')}"
+        out[screen_id] = Spec(
+            id=screen_id, name="Living room screen", model=board, server=SERVER,
+            room="Living room", controls=FULL, version="0.0.0", rotation=180,
+        )
     return out
 
 

@@ -553,6 +553,54 @@
         }
       }
     },
+    "inbox.signal.code": {
+      "comment": "A Signal link code: the house's number to send it to, then the code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send this code to %1$@ on Signal: %2$@. It works once and runs out soon."
+          }
+        }
+      }
+    },
+    "inbox.signal.failed": {
+      "comment": "The household inbox when a Signal link code could not be made.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal could not be linked."
+          }
+        }
+      }
+    },
+    "inbox.signal.link": {
+      "comment": "A button in the household inbox: link this person's Signal to the house's number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link Signal"
+          }
+        }
+      }
+    },
+    "inbox.signal.open": {
+      "comment": "A button that opens Signal with the house's number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Signal"
+          }
+        }
+      }
+    },
     "inbox.sure": {
       "comment": "How sure the reader was of a proposal: very.",
       "extractionState": "manual",
@@ -561,6 +609,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sure"
+          }
+        }
+      }
+    },
+    "inbox.telegram.code": {
+      "comment": "A Telegram link code: the bot's name to send it to, then the code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send this code to @%1$@ on Telegram: %2$@. It works once and runs out soon."
+          }
+        }
+      }
+    },
+    "inbox.telegram.failed": {
+      "comment": "The household inbox when a Telegram link code could not be made.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram could not be linked."
+          }
+        }
+      }
+    },
+    "inbox.telegram.link": {
+      "comment": "A button in the household inbox: link this person's Telegram to the house's bot.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link Telegram"
+          }
+        }
+      }
+    },
+    "inbox.telegram.open": {
+      "comment": "A button that opens Telegram with the house's bot.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Telegram"
           }
         }
       }

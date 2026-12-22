@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeframe.auth.tokens import MAX_TOKEN_LENGTH, hash_token
+from homeframe.automation import scopes as scope_catalog
 from homeframe.core.logging import get_logger
 from homeframe.models.oauth_grant import (
     ACCESS_PREFIX,
@@ -93,6 +94,9 @@ class Approved:
     #: provider made that session (OAuthGrant.oidc, .oidc_session).
     oidc: str | None = None
     oidc_session: str | None = None
+    #: Incremental consent: the grant this approval adds `scopes` to (all it
+    #: should hold afterwards), instead of making a new one.
+    extend: str | None = None
 
 
 @dataclass
@@ -197,6 +201,18 @@ class OAuthGrantStore:
         except (RecordNotFound, StorageError, ValueError):
             return None
 
+    def find(self, client_id: str, user_id: str, resource: str) -> OAuthGrant | None:
+        """The live grant this client already holds from this admin for this
+        address, newest first (incremental consent adds to it)."""
+        for grant in reversed(self.list()):
+            if (
+                same_text(grant.client_id, client_id)
+                and same_text(grant.user_id, user_id)
+                and same_text(grant.resource, resource)
+            ):
+                return grant
+        return None
+
     def change(
         self,
         grant_id: str,
@@ -286,6 +302,26 @@ class OAuthGrantStore:
                     log.warning("oauth_code_replayed", grant_id=replay.value)
                 return None
             approved: Approved = found.value
+            if approved.extend is not None:
+                # More access for a grant that exists, approved by the admin who
+                # made it, for the same client: tokens with the larger set, the
+                # old refresh token spent. If it is gone, the code is worth
+                # nothing: the earlier approval must not come back with it.
+                current = self.get(approved.extend)
+                if (
+                    current is None
+                    or not same_text(current.client_id, approved.client_id)
+                    or not same_text(current.user_id, approved.user_id)
+                    or not same_text(current.resource, approved.resource)
+                ):
+                    return None
+                both = {*current.scopes, *approved.scopes}
+                widened = [sc.id for sc in scope_catalog.SCOPES if sc.id in both]
+                current = current.model_copy(update={"scopes": widened})
+                grant, tokens = self._issue(current, tuple(widened))
+                self._used_codes.put(code, grant.id)
+                log.info("oauth_grant_widened", grant_id=grant.id, name=grant.name)
+                return grant, tokens
             if self.full():
                 return None
             now = datetime.now(UTC)

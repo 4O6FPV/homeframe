@@ -196,6 +196,38 @@ enum InboxL10n {
     static var inboxClose: String {
         String(localized: "inbox.close", defaultValue: "Close")
     }
+    /// A button in the household inbox: link this person's Signal to the house's number.
+    static var inboxSignalLink: String {
+        String(localized: "inbox.signal.link", defaultValue: "Link Signal")
+    }
+    /// A button that opens Signal with the house's number.
+    static var inboxSignalOpen: String {
+        String(localized: "inbox.signal.open", defaultValue: "Open Signal")
+    }
+    /// The household inbox when a Signal link code could not be made.
+    static var inboxSignalFailed: String {
+        String(localized: "inbox.signal.failed", defaultValue: "Signal could not be linked.")
+    }
+    /// A Signal link code: the house's number to send it to, and the code.
+    static func inboxSignalCode(_ number: String, _ code: String) -> String {
+        String(format: String(localized: "inbox.signal.code", defaultValue: "Send this code to %1$@ on Signal: %2$@. It works once and runs out soon."), number, code)
+    }
+    /// A button in the household inbox: link this person's Telegram to the house's bot.
+    static var inboxTelegramLink: String {
+        String(localized: "inbox.telegram.link", defaultValue: "Link Telegram")
+    }
+    /// A button that opens Telegram with the house's bot.
+    static var inboxTelegramOpen: String {
+        String(localized: "inbox.telegram.open", defaultValue: "Open Telegram")
+    }
+    /// The household inbox when a Telegram link code could not be made.
+    static var inboxTelegramFailed: String {
+        String(localized: "inbox.telegram.failed", defaultValue: "Telegram could not be linked.")
+    }
+    /// A Telegram link code: the bot's name to send it to, and the code.
+    static func inboxTelegramCode(_ bot: String, _ code: String) -> String {
+        String(format: String(localized: "inbox.telegram.code", defaultValue: "Send this code to @%1$@ on Telegram: %2$@. It works once and runs out soon."), bot, code)
+    }
     /// An inbox proposal this person may not approve.
     static var inboxAskAdult: String {
         String(localized: "inbox.askAdult", defaultValue: "An adult approves calendar events. Ask one, or reject it.")

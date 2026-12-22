@@ -274,14 +274,14 @@ def _fields(source: Any) -> dict[str, str] | None:
     return out
 
 
-def _scope_rows(asked: list[str]) -> str:
+def _scope_rows(asked: list[str], *, ticked_all: bool = False) -> str:
     """One row per scope the client asked for, and no other: the approver may
     untick, never add (`decide` holds the answer to the same list)."""
     rows = []
     for scope in scope_catalog.SCOPES:
         if scope.id not in asked:
             continue
-        ticked = scope.default
+        ticked = scope.default or ticked_all
         note = (
             ' <span class="asked">The assistant asked for this.</span>'
             if not scope.default else ""
@@ -417,12 +417,25 @@ async def _authorize(
         )
 
     asked = oauth.requested_scopes(fields.get("scope"))
+    # Incremental consent: a client that is already connected here, asking for
+    # scopes it does not hold, is asking for more on top of that grant (MCP
+    # authorization: a step-up after insufficient_scope). The admin is shown
+    # only what is new; what it holds stays as it is.
+    before = ctx.oauth.grants.find(client.client_id, user.id, resource)
+    extend = None
+    kept: list[str] = []
+    if before is not None:
+        held = set(before.scopes)
+        new = [scope for scope in asked if scope not in held]
+        if new:
+            extend, kept, asked = before.id, [s for s in before.scopes], new
     ticket = secrets.token_urlsafe(32)
     ctx.oauth.grants.tickets.put(ticket, {
         "user": user.id, "client_id": client.client_id, "client_kind": client.kind,
         "client_name": client.name, "redirect_uri": redirect_uri, "state": state,
         "code_challenge": fields["code_challenge"], "resource": resource, "base": base,
-        "asked": list(asked),
+        "asked": list(asked), "extend": extend,
+        "grant_name": before.name if extend and before is not None else None,
     })
     warnings = []
     if oauth.is_loopback(redirect_uri):
@@ -438,14 +451,40 @@ async def _authorize(
         f"Published at <strong>{escape(client.host or '')}</strong>"
         if client.kind == "metadata" else "Registered itself"
     )
+    labels = {s.id: s.label for s in scope_catalog.SCOPES}
+    if extend is not None:
+        intro = (
+            f"<strong>{escape(client.name)}</strong> is connected and asks for more access."
+        )
+        already = (
+            '<p class="hint">Already allowed, not changed: '
+            + escape(", ".join(labels[s] for s in kept if s in labels) or "nothing")
+            + ".</p>"
+        )
+        legend, button = "What is new", "Allow"
+        name_field = (
+            f'<input type="hidden" name="name" value="{escape(before.name, quote=True)}">'
+            if before is not None else ""
+        )
+    else:
+        intro = (
+            f"<strong>{escape(client.name)}</strong> wants to connect to your home as an "
+            "AI assistant."
+        )
+        already, legend, button = "", "What it may do", "Connect"
+        name_field = (
+            '<label>Its name in Homeframe\n    <input name="name" '
+            f'value="{escape(client.name, quote=True)}" maxlength="64" required '
+            'autocomplete="off">\n  </label>'
+        )
     return _page(
         "oauth-consent.html",
+        INTRO=intro, ALREADY=already, LEGEND=legend, BUTTON=button, NAMEFIELD=name_field,
         CLIENT=escape(client.name),
         PUBLISHED=published,
         REDIRECT_HOST=escape(urlsplit(redirect_uri).hostname or ""),
         USER=escape(user.name),
-        NAME=escape(client.name, quote=True),
-        SCOPES=_scope_rows(asked),
+        SCOPES=_scope_rows(asked, ticked_all=extend is not None),
         WARNINGS="".join(f'<p class="warn">{escape(text)}</p>' for text in warnings),
         REQUEST=escape(ticket, quote=True),
         ACTION=oauth.AUTHORIZE_PATH,
@@ -513,17 +552,38 @@ async def decide(
             "No room for another assistant",
             "Disconnect one you no longer use under Settings → API and assistants.", 409,
         )
-    name = oauth.clean_name(_one(form, "name"), pending["client_name"])
+    extend = pending.get("extend")
+    name = oauth.clean_name(_one(form, "name"), pending.get("grant_name") or pending["client_name"])
+    held: tuple[str, ...] = ()
+    if extend:
+        # The grant may have changed or gone while the page was open: what is
+        # added goes on what it holds now, and nothing is added to a grant that
+        # is gone or is not this client's.
+        current = ctx.oauth.grants.get(str(extend))
+        if (
+            current is None
+            or not same_text(current.user_id, user.id)
+            or not same_text(current.client_id, pending["client_id"])
+        ):
+            return _message(
+                "This request ran out",
+                "Go back to your assistant and connect to Homeframe again.",
+            )
+        held = tuple(current.scopes)
+        name = current.name
+    union = {*held, *granted}
     oidc_identity, oidc_session = _provider_session(request, ctx)
     code = ctx.oauth.grants.new_code(Approved(
         client_id=pending["client_id"], client_kind=pending["client_kind"],
         client_name=pending["client_name"], name=name, redirect_uri=redirect_uri,
-        user_id=user.id, scopes=granted, resource=pending["resource"],
-        code_challenge=pending["code_challenge"],
-        oidc=oidc_identity, oidc_session=oidc_session,
+        user_id=user.id,
+        scopes=tuple(s.id for s in scope_catalog.SCOPES if s.id in union) if extend else granted,
+        resource=pending["resource"], code_challenge=pending["code_challenge"],
+        oidc=oidc_identity, oidc_session=oidc_session, extend=str(extend) if extend else None,
     ))
     ctx.audit.record(
-        actor=user.id, action="assistant.connect", target=name,
+        actor=user.id, action="assistant.more_access" if extend else "assistant.connect",
+        target=name,
         detail={
             "name": name, "client": pending["client_name"], "kind": pending["client_kind"],
             "published_at": urlsplit(pending["client_id"]).hostname

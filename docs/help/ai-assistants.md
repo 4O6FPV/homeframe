@@ -68,9 +68,11 @@ An assistant that needs something you did not give it (adding to the shopping li
 - **Approve** gives it what is ticked, for as long as you choose: an hour, a day, a week, or until you take it back. You can untick part of what it asked for, but never give more.
 - **Turn down** leaves it as it was.
 
+An assistant that signed in with OAuth can also ask the usual way: when it tries something its permissions don't cover, Homeframe tells it which permission is missing, and the assistant can send you through the sign-in page again. That page shows only what is new, with what it already has listed below, and approving adds it to the same assistant instead of making a second one.
+
 Something given for a while shows on the assistant's row with when it ends, and ends by itself. The **×** on it takes it back at once.
 
-An assistant with **Propose rules** ticked can also suggest a rule (when the dryer is done, say so on the screens) and one with **Propose board changes** a copy of a board, or a different layout of a board on phones or TVs. They wait in the same place, or for layouts in the board itself. A suggested rule can only show things: a message, an alert, a note, a board. It never calls a service, unlocks or opens anything.
+An assistant with **Propose rules** ticked can also suggest a rule (when the dryer is done, say so on the screens) and one with **Propose board changes** a copy of a board, or a different layout of a board on phones or TVs. They wait in the same place, or for layouts in the board itself. A suggested rule can also say who must be home or away, and you see them by name. A suggested rule can only show things: a message, an alert, a note, a board. It never calls a service, unlocks or opens anything.
 
 ## What it can never do
 

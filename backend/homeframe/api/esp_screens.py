@@ -4,7 +4,7 @@ The admin (Screens → Add a screen → Small touchscreen):
 
   GET    /api/esp/screens                    every screen, and the boards with a config
   POST   /api/esp/screens                    add one: its keys (once) and its ESPHome config
-  PATCH  /api/esp/screens/{id}               name, room, board, language
+  PATCH  /api/esp/screens/{id}               name, room, board, language, how it is mounted
   DELETE /api/esp/screens/{id}
   POST   /api/esp/screens/{id}/key?server=   a new key, shown once
   GET    /api/esp/screens/{id}/config.yaml?server=   its config again (keys as !secret)
@@ -162,7 +162,7 @@ async def spec_for(ctx: AppContext, screen: EspScreen, server: str) -> Spec:
         id=screen.id, name=screen.name, model=screen.model, server=server,
         room=room_name(ctx, screen.room_id), hour12=clock_hour12(ctx.appearance.get(), locale),
         home_assistant=with_ha, controls=controls, palette=palette_for(ctx, screen),
-        version=__version__, timezone=house_zone_name(), words=words,
+        version=__version__, timezone=house_zone_name(), words=words, rotation=screen.rotation,
     )
 
 
@@ -191,6 +191,7 @@ def _listing(ctx: AppContext) -> dict[str, Any]:
         "screens": [s.public() for s in store_of(ctx).list()],
         "boards": [
             {"id": b.id, "name": b.name, "width": b.width, "height": b.height, "note": b.note,
+             "rotations": list(b.rotations),
              "sources": [{"title": s.title, "url": s.url} for s in b.sources]}
             for b in BOARDS.values()
         ],
@@ -211,6 +212,7 @@ class Placement(BaseModel):
     room_id: str | None = ROOM
     board_id: str | None = Field(default=None, max_length=64, pattern=ID_PATTERN)
     locale: str | None = Field(default=None, max_length=35)
+    rotation: int | None = None
 
 
 class AddScreen(Placement):

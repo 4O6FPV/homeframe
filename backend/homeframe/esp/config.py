@@ -132,6 +132,8 @@ class Spec:
     timezone: str | None = None
     #: The words the screen says itself, in the house's language.
     words: ScreenWords = field(default_factory=ScreenWords)
+    #: How the screen is mounted: 0, or 180 for upside down (esp/boards.py `rotations`).
+    rotation: int = 0
 
 
 # --- names -----------------------------------------------------------------------
@@ -594,6 +596,7 @@ def _lvgl(spec: Spec, lay: Layout) -> dict:
         "displays": [Raw("panel")],
         "touchscreens": [Raw("touch")],
         "buffer_size": Raw("25%"),
+        **({"rotation": spec.rotation} if spec.rotation else {}),
         "style_definitions": [{
             "id": Raw("tile"), "bg_color": Raw("${surface}"), "bg_opa": Raw("COVER"),
             "text_color": Raw("${text}"), "radius": Raw("${radius}"), "border_width": 0,
@@ -932,6 +935,29 @@ def _build_flags(spec: Spec) -> str:
     return "  build_flags:\n" + "".join(f"    - {flag}\n" for flag in flags)
 
 
+_MIRROR = re.compile(r"^(\s+mirror_[xy]: )(true|false)$", re.M)
+
+
+def touchscreen_for(touchscreen: str, rotation: int) -> str:
+    """The board's touchscreen block for a screen mounted turned by `rotation`.
+
+    Upside down (180) flips both mirrors of the board's own
+    transform and keeps its swap_xy; a board with no transform block gets one
+    (all false before flipping). Checked on a real 4848S040 mounted upside
+    down (#286): LVGL's rotation alone left the touch wrong, this fixed it."""
+    if rotation == 0:
+        return touchscreen
+    if rotation != 180:
+        raise ValueError("A screen can be mounted as it comes or upside down")
+    if "    transform:\n" not in touchscreen:
+        touchscreen = touchscreen.replace(
+            "    display: panel\n",
+            "    display: panel\n    transform:\n      swap_xy: false\n"
+            "      mirror_x: false\n      mirror_y: false\n", 1)
+    return _MIRROR.sub(lambda m: m.group(1) + ("false" if m.group(2) == "true" else "true"),
+                       touchscreen)
+
+
 def config_yaml(spec: Spec) -> str:
     """The screen's ESPHome config, its keys left as `!secret`s."""
     board: Board | None = BOARDS.get(spec.model)
@@ -1052,7 +1078,8 @@ wifi:
     parts.append(board.buses)
     parts.append(board.backlight)
     parts.append(board.display)
-    parts.append(board.touchscreen + "    on_release:\n      - script.execute: screen_wake\n")
+    parts.append(touchscreen_for(board.touchscreen, spec.rotation)
+                 + "    on_release:\n      - script.execute: screen_wake\n")
     texts, numbers = _home_assistant(spec) if with_ha else ([], [])
     numbers.append({"platform": Raw("wifi_signal"), "id": Raw("wifi_rssi"),
                     "update_interval": Raw("60s")})

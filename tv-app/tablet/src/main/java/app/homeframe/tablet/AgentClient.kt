@@ -193,6 +193,14 @@ class AgentClient(
         raw(request("/api/agent/personal/inbox/$itemId/proposals/$proposalId")
             .post(body.toString().toRequestBody(JSON)).build())
 
+    /** `POST /api/agent/personal/inbox/telegram-code`: the same for Telegram (#136). */
+    suspend fun telegramCode(): Pair<Int?, JsonObject?> =
+        raw(request("/api/agent/personal/inbox/telegram-code").post("{}".toRequestBody(JSON)).build())
+
+    /** `POST /api/agent/personal/inbox/signal-code`: a one-time code that links this person's Signal (#136). */
+    suspend fun signalCode(): Pair<Int?, JsonObject?> =
+        raw(request("/api/agent/personal/inbox/signal-code").post("{}".toRequestBody(JSON)).build())
+
     /**
      * `POST /api/messages/{id}/seen`: a message opened from its notification is seen, gone
      * from every screen. The CSRF check is a double submit (a cookie and a header that

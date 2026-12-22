@@ -134,6 +134,13 @@ struct PersonalClient {
         return await post("/api/agent/personal/inbox/\(item)/proposals/\(proposal)", body)
     }
 
+    /// `POST /api/agent/personal/inbox/telegram-code`: the same for Telegram.
+    func telegramCode() async -> Result { await post("/api/agent/personal/inbox/telegram-code", [:]) }
+
+    /// `POST /api/agent/personal/inbox/signal-code`: a one-time code that links
+    /// this person's Signal to the house's number.
+    func signalCode() async -> Result { await post("/api/agent/personal/inbox/signal-code", [:]) }
+
     /// `POST /api/agent/tile`: run the control's scene or script. The server
     /// refuses anything that locks, opens the garage or sets the alarm.
     func runTile(entityId: String) async -> Result {

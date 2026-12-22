@@ -5,6 +5,20 @@ import Foundation
 /// inbox/decide.py: it decides what this person may approve and says so per
 /// proposal (`may`), so the phone never offers a Kid a calendar event.
 
+/// What the server gave to link this person's Signal or Telegram: the code, the number to
+/// send it to, and a link that opens it.
+struct ChatLink: Equatable {
+    var code: String
+    var number: String
+    var link: URL?
+
+    static func parse(_ object: [String: Any], site: String = "https://signal.me/") -> ChatLink? {
+        guard let code = object["code"] as? String, !code.isEmpty else { return nil }
+        let link = (object["link"] as? String).flatMap { $0.hasPrefix(site) ? URL(string: $0) : nil }
+        return ChatLink(code: code, number: object["bot"] as? String ?? "", link: link)
+    }
+}
+
 /// An item with proposals waiting, from the app's check with its server
 /// (`inbox` of `GET /api/agent/personal`): "3 things from the school flyer".
 struct InboxWaiting: Equatable {

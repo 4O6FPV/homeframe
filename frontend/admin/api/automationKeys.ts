@@ -59,7 +59,7 @@ export interface AssistantRequest {
   hours?: number | null;
   /** rule: the rule as it would be saved, and the names of what it points at. */
   rule?: Record<string, unknown>;
-  names?: { board?: string; room?: string; panel?: string };
+  names?: { board?: string; room?: string; panel?: string; people?: Record<string, string> };
   /** board_copy: the board copied, and the copy's name ('' for the usual one). */
   board_name?: string;
   copy_name?: string;

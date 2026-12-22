@@ -18,6 +18,7 @@ struct InboxView: View {
     @State private var failed = false
     @State private var editing: Editing?
     @State private var choices = QuickChoices()
+    @State private var chat: (link: ChatLink, signal: Bool)?
 
     struct Editing: Identifiable {
         let item: String
@@ -60,6 +61,26 @@ struct InboxView: View {
                         Text(heading(entry))
                     }
                 }
+            }
+            Section {
+                Button(InboxL10n.inboxSignalLink) { linkChat(signal: true) }
+                    .disabled(busy)
+                    .accessibilityIdentifier("inbox-link-signal")
+                Button(InboxL10n.inboxTelegramLink) { linkChat(signal: false) }
+                    .disabled(busy)
+                    .accessibilityIdentifier("inbox-link-telegram")
+            }
+        }
+        .alert(chat?.signal == false ? InboxL10n.inboxTelegramLink : InboxL10n.inboxSignalLink,
+               isPresented: Binding(get: { chat != nil }, set: { if !$0 { chat = nil } })) {
+            if let link = chat?.link.link {
+                Button(chat?.signal == false ? InboxL10n.inboxTelegramOpen : InboxL10n.inboxSignalOpen) { UIApplication.shared.open(link) }
+            }
+            Button(InboxL10n.inboxClose, role: .cancel) {}
+        } message: {
+            if let chat {
+                Text(chat.signal ? InboxL10n.inboxSignalCode(chat.link.number, chat.link.code)
+                                 : InboxL10n.inboxTelegramCode(chat.link.number, chat.link.code))
             }
         }
         .navigationTitle(InboxL10n.inboxTitle)
@@ -127,6 +148,25 @@ struct InboxView: View {
         case .away: away = true
         }
         if let fresh = await sync.refreshQuickChoices() { choices = fresh }
+    }
+
+    /// Signal or Telegram: a one-time code for this person, to send to the house's bot.
+    private func linkChat(signal: Bool) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            let result = signal ? await sync.signalCode() : await sync.telegramCode()
+            busy = false
+            switch result {
+            case .made(let link):
+                failed = false
+                said = nil
+                chat = (link, signal)
+            case .failed(let words):
+                failed = true
+                said = words ?? (signal ? InboxL10n.inboxSignalFailed : InboxL10n.inboxTelegramFailed)
+            }
+        }
     }
 
     private func decide(_ item: String, _ proposal: InboxProposal, approve: Bool, edits: [String: Any]?) {

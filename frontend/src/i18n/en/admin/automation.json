@@ -114,6 +114,8 @@
   "admin.automation.requests.give": "Give it",
   "admin.automation.requests.howLong": "For how long",
   "admin.automation.requests.rule": "Proposes a rule, “{name}”: when {when}, {action}, on {where}.",
+  "admin.automation.requests.ruleHome": "Only while these people are home: {people}.",
+  "admin.automation.requests.ruleAway": "Only while these people are away: {people}.",
   "admin.automation.requests.copy": "Proposes a copy of the board “{board}”, named “{name}”. It is not published until you publish it.",
   "admin.automation.requests.copyDefault": "{board} (copy)",
   "admin.automation.requests.why": "Why: {reason}",

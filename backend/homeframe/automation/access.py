@@ -39,6 +39,7 @@ from homeframe.automation.scopes import ANYONE, BOARDS, RULES
 from homeframe.core.logging import get_logger
 from homeframe.core.ratelimit import RateLimiter
 from homeframe.models.api_token import AUTOMATION_SCOPE, INTEGRATION_SCOPE
+from homeframe.models.dashboard import PresenceWhen
 from homeframe.models.rules import Condition, ContextRule, QuietHours, RuleAction, Scope, Trigger
 
 log = get_logger(__name__)
@@ -359,11 +360,42 @@ def rule_refusal(rule: ContextRule) -> str | None:
     return None
 
 
+def presence_conditions(when: PresenceWhen | None) -> list[Condition]:
+    """A board's "who is home" selectors (`PresenceWhen`, #75) as the rule's
+    own conditions, so a proposal says it the way a board's audience table does
+    and the rules engine needs nothing new: each person in `persons_home` must
+    be home, each in `persons_away` must not be. What a rule has no viewer or
+    network for (`viewer`, `viewer_home`, `network`) and what needs the whole
+    household counted (`household`) is refused in words."""
+    if when is None:
+        return []
+    if when.viewer is not None or when.viewer_home is not None or when.network is not None:
+        raise ActionError(
+            "A rule has no viewer or network side: name the people who must be home or away.",
+        )
+    if when.household is not None:
+        raise ActionError(
+            "Name the people who must be home or away (persons_home, persons_away); a rule "
+            "cannot count the whole household.",
+        )
+    if when.is_empty:
+        return []
+    out = [Condition(type="entity_state", entity_id=p, state="home") for p in when.persons_home]
+    out += [Condition(type="entity_state", entity_id=p, state_not="home")
+            for p in when.persons_away]
+    return out
+
+
 class RuleBody(BaseModel):
     name: str = Field(min_length=1, max_length=128, description="The rule's name.")
     trigger: Trigger = Field(description="When it fires: entity_state, event, time, presence "
                              "or occupancy.")
     conditions: list[Condition] = Field(default_factory=list, max_length=16)
+    presence: PresenceWhen | None = Field(
+        default=None,
+        description="Only while these people are home (persons_home) or away (persons_away), "
+        "as a board's presence rules say it: person entities (person.name). Added to the "
+        "conditions; a person reviews it.")
     action: RuleAction = Field(description="What it does: " + ", ".join(sorted(RULE_ACTIONS)))
     scope: Scope = Field(default_factory=Scope, description="Which screens: global, room, "
                          "occupied-room or panel.")
@@ -375,7 +407,17 @@ class RuleBody(BaseModel):
 
 def _rule_of(body: RuleBody | dict[str, Any], rule_id: str) -> ContextRule:
     record = body.model_dump(mode="json", by_alias=True) if isinstance(body, BaseModel) else body
+    presence = record.pop("presence", None) if isinstance(record, dict) else None
     record = {k: v for k, v in record.items() if k != "reason"}
+    if presence is not None:
+        # Stored as plain conditions: the review and the rules editor read the
+        # same rule, whoever wrote it.
+        try:
+            gate = PresenceWhen.model_validate(presence)
+        except ValidationError as exc:
+            raise ActionError(str(exc.errors()[0].get("msg", "not valid"))) from exc
+        extra = [c.model_dump(mode="json") for c in presence_conditions(gate)]
+        record = {**record, "conditions": [*(record.get("conditions") or []), *extra]}
     try:
         return ContextRule.model_validate({**record, "id": rule_id})
     except ValidationError as exc:
@@ -566,6 +608,23 @@ def view(ctx: Any, record: dict[str, Any]) -> dict[str, Any]:
             panel = ctx.panels.get(scope["panel_id"])
             if panel is not None:
                 names["panel"] = panel.name
+        # Who the conditions name, as the household calls them (never an id).
+        wanted = {c.get("entity_id") for c in rule.get("conditions") or []
+                  if str(c.get("entity_id") or "").startswith("person.")}
+        if wanted:
+            try:
+                from homeframe.messages import world
+
+                friendly = dict(world.household(ctx))
+            except Exception:  # noqa: BLE001 - no registry yet: the records' own names
+                friendly = {}
+            people = {
+                p.entity_id: p.display_name or friendly.get(p.entity_id)
+                or p.entity_id.split(".", 1)[-1].replace("_", " ").title()
+                for p in ctx.people.list() if p.entity_id in wanted
+            }
+            if people:
+                names["people"] = people
         out["names"] = names
     elif record["kind"] == "board_copy":
         board = ctx.dashboards.get_draft(str(record.get("board") or ""))

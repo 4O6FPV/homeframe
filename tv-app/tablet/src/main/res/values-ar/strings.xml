@@ -193,6 +193,14 @@
     <string name="inbox_edit">عدّل</string>
     <string name="inbox_reject">ارفض</string>
     <string name="inbox_close">إغلاق</string>
+    <string name="inbox_signal_link">اربط Signal</string>
+    <string name="inbox_signal_code">أرسل هذا الرمز إلى %1$s على Signal: %2$s. يعمل مرة واحدة وتنتهي صلاحيته قريبًا.</string>
+    <string name="inbox_signal_open">افتح Signal</string>
+    <string name="inbox_signal_failed">تعذّر ربط Signal.</string>
+    <string name="inbox_telegram_link">اربط Telegram</string>
+    <string name="inbox_telegram_code">أرسل هذا الرمز إلى @%1$s على Telegram: %2$s. يعمل مرة واحدة وتنتهي صلاحيته قريبًا.</string>
+    <string name="inbox_telegram_open">افتح Telegram</string>
+    <string name="inbox_telegram_failed">تعذّر ربط Telegram.</string>
     <string name="inbox_ask_adult">أحداث التقويم يوافق عليها شخص بالغ. اطلب من أحدهم، أو ارفضه.</string>
     <string name="inbox_edit_title">عدّله، ثم وافق</string>
     <string name="inbox_pick_day">اختر يومًا</string>

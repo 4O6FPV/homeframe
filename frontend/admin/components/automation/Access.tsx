@@ -90,13 +90,23 @@ function RuleLines({ request }: { request: AssistantRequest }) {
     ? [{ id: rule.scope.room_id, name: names.room }] : []) as unknown as RoomInfo[];
   const panels = (names.panel && rule.scope?.panel_id
     ? [{ id: rule.scope.panel_id, name: names.panel }] : []) as unknown as PanelInfo[];
+  // Who must be home or away, the board presence rules' way of saying it, by the names people go by.
+  const people = names.people ?? {};
+  const who = (condition: { entity_id?: string | null }) => isolate(people[condition.entity_id ?? ''] ?? '');
+  const conditions = (rule.conditions ?? []).filter((c) => c.type === 'entity_state' && people[c.entity_id ?? '']);
+  const home = conditions.filter((c) => c.state === 'home').map(who);
+  const away = conditions.filter((c) => c.state_not === 'home').map(who);
   return (
-    <p className="m-0 text-sm">
-      {sentence('admin.automation.requests.rule', {
-        name: isolate(String(rule.name ?? '')), when: triggerPhrase(rule), action: actionPhrase(rule, boards),
-        where: scopePhrase(rule, rooms, panels),
-      })}
-    </p>
+    <>
+      <p className="m-0 text-sm">
+        {sentence('admin.automation.requests.rule', {
+          name: isolate(String(rule.name ?? '')), when: triggerPhrase(rule), action: actionPhrase(rule, boards),
+          where: scopePhrase(rule, rooms, panels),
+        })}
+      </p>
+      {home.length ? <p className="m-0 text-sm">{t('admin.automation.requests.ruleHome', { people: home.join(', ') })}</p> : null}
+      {away.length ? <p className="m-0 text-sm">{t('admin.automation.requests.ruleAway', { people: away.join(', ') })}</p> : null}
+    </>
   );
 }
 

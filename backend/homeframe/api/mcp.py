@@ -17,7 +17,10 @@ somebody turns them on in Features, and while off this answers 403 and says so.
 
 No credential, or a bad one, is 401 with a `WWW-Authenticate` that says where
 to sign in (`resource_metadata`, RFC 9728) and what to ask for (`scope`), which
-is how an MCP client finds the OAuth flow by itself. An OAuth token is good
+is how an MCP client finds the OAuth flow by itself. A tool the token's scopes
+do not cover is 403 with `error="insufficient_scope"` and the scope to ask for
+(the authorization spec's step-up), and signing in again for it asks an admin
+only for what is new (api/oauth.py). An OAuth token is good
 only at the address it was issued for, and only while the admin who approved
 it is still one.
 """
@@ -69,6 +72,34 @@ def _challenge(request: Request, ctx: AppContext, presented: bool) -> str:
     parts.append(f'resource_metadata="{oauth_api.resource_metadata_url(base)}"')
     parts.append(f'scope="{" ".join(DEFAULT_SCOPES)}"')
     return "Bearer " + ", ".join(parts)
+
+
+def _insufficient(
+    request: Request, ctx: AppContext, token: ApiToken, needed: str, message: Any
+) -> JSONResponse:
+    """403 for a tool the token's scopes do not cover: MCP's authorization
+    (insufficient scope): `WWW-Authenticate` names the scope to ask for, held
+    ones included so the client asks for the whole set, and where the
+    authorization server is. The body is the JSON-RPC error for the call."""
+    asked = [s for s in catalog_scopes() if s in set(token.scopes) | {needed}]
+    parts = ['error="insufficient_scope"', f'scope="{" ".join(asked)}"']
+    base = oauth_api.base_or_none(request, ctx)
+    if base is not None:
+        parts.append(f'resource_metadata="{oauth_api.resource_metadata_url(base)}"')
+    parts.append('error_description="This assistant needs more access for that tool."')
+    message_id = message.get("id") if isinstance(message, dict) else None
+    body = mcp.error(message_id, mcp.INVALID_REQUEST, mcp.insufficient_text(needed))
+    body["error"]["data"] = {"error": "insufficient_scope", "scope": needed}
+    return JSONResponse(
+        body, status_code=status.HTTP_403_FORBIDDEN,
+        headers={"WWW-Authenticate": "Bearer " + ", ".join(parts)},
+    )
+
+
+def catalog_scopes() -> list[str]:
+    from homeframe.automation.scopes import SCOPES
+
+    return [scope.id for scope in SCOPES]
 
 
 def require_caller(request: Request, ctx: AppContext = Depends(get_context)) -> ApiToken:
@@ -131,6 +162,10 @@ async def post(
     except ValueError:
         return JSONResponse(mcp.error(None, mcp.PARSE_ERROR, "Not JSON"), status_code=400)
     caller = Caller(token, "mcp", request)
+    for one in message if isinstance(message, list) else [message]:
+        needed = mcp.missing_scope(one, caller)
+        if needed is not None:
+            return _insufficient(request, ctx, token, needed, one)
     if isinstance(message, list):
         if not message or len(message) > 32:
             return JSONResponse(

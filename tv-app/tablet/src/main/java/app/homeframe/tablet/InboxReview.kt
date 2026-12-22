@@ -108,8 +108,37 @@ class InboxActivity : SheetActivity() {
             })
             for (p in entry.proposals.filter { it.waiting }) sheet.addView(card(entry, p))
         }
+        sheet.addView(row(quiet(getString(R.string.inbox_signal_link)) { linkChat(true) },
+            quiet(getString(R.string.inbox_telegram_link)) { linkChat(false) }),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(12) })
         sheet.addView(row(quiet(getString(R.string.inbox_close)) { finish() }),
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(12) })
+    }
+
+    /** Signal or Telegram (#136): a one-time code for this person, to send to the house's bot. */
+    private fun linkChat(signal: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val (code, answer) = if (signal) Personal.client().signalCode() else Personal.client().telegramCode()
+            busy = false
+            val made = ChatLink.parse(answer, if (signal) "https://signal.me/" else "https://t.me/")
+            val name = if (signal) R.string.inbox_signal_link else R.string.inbox_telegram_link
+            when {
+                code == null -> say(getString(R.string.inbox_offline))
+                code !in 200..299 || made == null -> say(Outbox.detail(answer) ?: getString(if (signal) R.string.inbox_signal_failed else R.string.inbox_telegram_failed))
+                else -> AlertDialog.Builder(this@InboxActivity)
+                    .setTitle(name)
+                    .setMessage(getString(if (signal) R.string.inbox_signal_code else R.string.inbox_telegram_code, made.number, made.code))
+                    .setPositiveButton(if (signal) R.string.inbox_signal_open else R.string.inbox_telegram_open) { _, _ ->
+                        if (made.link.isNotBlank()) {
+                            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(made.link))) }
+                        }
+                    }
+                    .setNegativeButton(R.string.inbox_close, null)
+                    .show()
+            }
+        }
     }
 
     private fun card(entry: InboxEntry, p: InboxProposal) = LinearLayout(this).apply {

@@ -276,6 +276,17 @@ clock's 12- or 24-hour format), so the page says to download and install it
 again. **New key** retires the old key.
 Nothing on this page sends anything to a device.
 
+### Mounted upside down
+
+A screen's **Settings** also has **Mounted**: the usual way up, or upside down
+(for a case where the connector ends up at the top). Upside down writes
+`rotation: 180` under `lvgl:` (ESPHome's own option, which also rotates the
+picture on the board's display driver) and flips `mirror_x` and `mirror_y` in
+the touchscreen's transform, keeping the board's `swap_xy`, so a touch lands
+under the finger. This was worked out on a real 4848S040 (#286); on the other
+boards the config compiles but the touch is unproven. Quarter turns are not
+offered: they change the layout's size and the touch for them is not proven.
+
 ### Without Home Assistant
 
 An ESPHome device can only call Home Assistant, so in a house without it the

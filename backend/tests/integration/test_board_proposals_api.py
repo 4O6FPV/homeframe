@@ -142,11 +142,16 @@ def test_proposing_needs_a_scope_no_new_key_has(house: AdminClient) -> None:
     tools = {t["name"] for t in rpc(house, plain, "tools/list")["result"]["tools"]}
     assert "get_board_layout" in tools
     assert not {t for t in tools if t.startswith("propose_")} and "get_tile_catalog" not in tools
-    refused = rpc(house, plain, "tools/call", {
-        "name": "propose_tile_add",
-        "arguments": {"board": BOARD, "tile": SPEAKER, "reason": "Because"},
-    })
-    assert refused["error"]["code"] == -32602
+    refused = house.raw.post(
+        "/api/mcp",
+        content=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "propose_tile_add",
+            "arguments": {"board": BOARD, "tile": SPEAKER, "reason": "Because"}}}),
+        headers={"Authorization": f"Bearer {plain}", "Content-Type": "application/json",
+                 "Accept": "application/json, text/event-stream"},
+    )
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"]["data"] == {"error": "insufficient_scope", "scope": "boards"}
     assert _proposal(house) is None
 
     trusted = make_key(house, ["read", "boards"])

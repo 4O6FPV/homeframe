@@ -9,6 +9,8 @@ export interface EspBoard {
   width: number;
   height: number;
   note: string;
+  /** How it can be mounted, in degrees: 0, or 180 for upside down. */
+  rotations: number[];
   /** Where its pins came from. */
   sources: { title: string; url: string }[];
 }
@@ -24,6 +26,8 @@ export interface EspScreen {
   room_id: string | null;
   board_id: string | null;
   locale: string | null;
+  /** How it is mounted: 0, or 180 for upside down. */
+  rotation: number;
   has_key: boolean;
   last_seen: string | null;
   firmware: string | null;
@@ -72,10 +76,11 @@ export const espApi = {
   addEspScreen: (body: { name: string; model: string; server: string; room_id?: string }) =>
     request<EspKeyed>('POST', '/api/esp/screens', body),
   /** `room_id: ''` is no room; `locale: ''` is the house's language. */
-  patchEspScreen: (id: string, body: { room_id: string; locale: string }) =>
+  patchEspScreen: (id: string, body: { room_id: string; locale: string; rotation: number }) =>
     request<{ screen: EspScreen }>('PATCH', path(id), {
       ...(body.room_id ? { room_id: body.room_id } : { clear_room: true }),
       locale: body.locale,
+      rotation: body.rotation,
     }),
   deleteEspScreen: (id: string) => request<{ deleted: string }>('DELETE', path(id)),
   newEspKey: (id: string, server: string) =>

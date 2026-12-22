@@ -38,6 +38,9 @@ def backlights(entities: dict[str, Any], screens: list[str]) -> frozenset[str]:
             entity.entity_category in ("config", "diagnostic")
             or (entity.device_name or "").casefold() in names
             or entity_id.endswith(_BACKLIGHTS)
+            # Our configs name it "Backlight", and ESPHome's id for it keeps that
+            # through a rename, when the entity id and device name do not.
+            or (getattr(entity, "unique_id", "") or "").casefold().endswith("-light-backlight")
         )
     )
 

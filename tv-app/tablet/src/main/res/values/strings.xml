@@ -197,6 +197,14 @@
     <string name="inbox_edit">Edit</string>
     <string name="inbox_reject">Reject</string>
     <string name="inbox_close">Close</string>
+    <string name="inbox_signal_link">Link Signal</string>
+    <string name="inbox_signal_code">Send this code to %1$s on Signal: %2$s. It works once and runs out soon.</string>
+    <string name="inbox_signal_open">Open Signal</string>
+    <string name="inbox_signal_failed">Signal could not be linked.</string>
+    <string name="inbox_telegram_link">Link Telegram</string>
+    <string name="inbox_telegram_code">Send this code to @%1$s on Telegram: %2$s. It works once and runs out soon.</string>
+    <string name="inbox_telegram_open">Open Telegram</string>
+    <string name="inbox_telegram_failed">Telegram could not be linked.</string>
     <string name="inbox_ask_adult">An adult approves calendar events. Ask one, or reject it.</string>
     <string name="inbox_edit_title">Change it, then approve</string>
     <!-- The name of the field that holds a proposal's title, in the edit dialog -->

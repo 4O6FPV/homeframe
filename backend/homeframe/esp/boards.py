@@ -38,6 +38,13 @@ class Board:
     #: Someone has reported it working on the real board (docs/HARDWARE.md).
     reported: bool = False
 
+    @property
+    def rotations(self) -> tuple[int, ...]:
+        """How it can be mounted: as it comes, or upside down. A quarter turn
+        is not offered, not even on a square board: the touch that goes with it
+        was not proven on a real board (docs/ESP32-SCREENS.md)."""
+        return (0, 180)
+
 
 _GUITION_4848S040 = Board(
     id="guition_4848s040",

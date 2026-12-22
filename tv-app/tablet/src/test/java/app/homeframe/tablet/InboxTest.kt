@@ -101,4 +101,16 @@ class InboxTest {
         assertEquals("Family", InboxWords.nameOf("calendar.family", choices))
         assertEquals("School runs", InboxWords.nameOf("calendar.school_runs", choices))
     }
+
+    @Test fun `a signal link code is read, and only a signal address is opened`() {
+        val ok = Json.parseToJsonElement("""{"code":"K7MQ2X","bot":"+15550100","expires":1.0,"link":"https://signal.me/#p/+15550100"}""").jsonObject
+        assertEquals(ChatLink("K7MQ2X", "+15550100", "https://signal.me/#p/+15550100"), ChatLink.parse(ok))
+        val odd = Json.parseToJsonElement("""{"code":"K7MQ2X","bot":"+15550100","link":"https://evil.example/x"}""").jsonObject
+        assertEquals("", ChatLink.parse(odd)?.link)
+        assertEquals(null, ChatLink.parse(Json.parseToJsonElement("""{"detail":"Turn on Signal"}""").jsonObject))
+        assertEquals(null, ChatLink.parse(null))
+        val tg = Json.parseToJsonElement("""{"code":"K7MQ2X","bot":"homeframe_bot","link":"https://t.me/homeframe_bot?start=K7MQ2X"}""").jsonObject
+        assertEquals("https://t.me/homeframe_bot?start=K7MQ2X", ChatLink.parse(tg, "https://t.me/")?.link)
+        assertEquals("", ChatLink.parse(tg)?.link)
+    }
 }

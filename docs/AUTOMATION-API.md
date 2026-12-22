@@ -60,6 +60,17 @@ for a while and until when, what it could ask for, its requests waiting),
 `request_access` (scopes, a reason, and the hours it needs them) and
 `withdraw_request`. A refusal for a missing scope names `request_access`.
 
+Over MCP, a `tools/call` for a tool the token's scopes do not cover is answered
+`403` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="<held
+and needed scopes>", resource_metadata="…"` (the authorization spec's step-up)
+and a JSON-RPC error whose `data` is `{"error": "insufficient_scope", "scope":
+"…"}`. A client that signs in again with that `scope` reaches the consent page
+with only the new scopes offered; approving adds them to the same assistant
+(new tokens, the old ones stop), and `request_access` works as before. A
+proposed rule may carry `presence` (`persons_home`, `persons_away`: person
+entities, as a board's presence rules say them); it is saved as the rule's
+conditions.
+
 A request waits in the admin, under Settings → API and assistants and in
 Household → Inbox, as **Assistants are asking**. An admin approves what was
 asked or less, never more (the server refuses an approval naming a scope
@@ -276,9 +287,7 @@ Sensible defaults the build follows; each can be revisited.
   (above). The board's other settings (its theme, its idle screen, "only show
   when" rules, its scenes) stay in the admin.
 - **More of OAuth.** No token revocation endpoint for clients (an admin
-  disconnects an assistant), no OAuth step-up challenge (`insufficient_scope`
-  with a new consent: an assistant asks with `request_access` instead), no
-  private-use redirect schemes (`myapp://`),
+  disconnects an assistant), no private-use redirect schemes (`myapp://`),
   and no browser-only MCP clients on another origin (the MCP server refuses a
   foreign `Origin`).
 

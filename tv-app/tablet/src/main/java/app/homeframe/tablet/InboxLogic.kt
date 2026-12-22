@@ -20,6 +20,19 @@ import java.util.Locale
  * says so per proposal (`may`), so the phone never offers a Kid a calendar event.
  */
 
+/** What the server gave to link this person's Signal or Telegram (#136): the code, the number to send it to, a link that opens it. */
+data class ChatLink(val code: String, val number: String, val link: String) {
+    companion object {
+        fun parse(o: JsonObject?, site: String = "https://signal.me/"): ChatLink? {
+            if (o == null) return null
+            val code = o.str("code")?.takeIf { it.isNotBlank() } ?: return null
+            val number = o.str("bot").orEmpty()
+            val link = o.str("link").orEmpty().takeIf { it.startsWith(site) }.orEmpty()
+            return ChatLink(code, number, link)
+        }
+    }
+}
+
 /** An item with proposals waiting, from the poll: "3 things from the school flyer". */
 data class InboxWaiting(val id: String, val count: Int, val headline: String) {
     companion object {

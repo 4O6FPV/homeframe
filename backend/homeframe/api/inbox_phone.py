@@ -4,6 +4,7 @@
   POST /api/agent/personal/inbox/{id}/proposals/{pid} approve (with edits) or reject
   POST /api/agent/personal/inbox/telegram-code        a code that links this person's
                                                       Telegram to the house's bot
+  POST /api/agent/personal/inbox/signal-code          the same for the house's Signal number
 
 The app's key from the header alone, as every write route of someone's own
 app (api/agent.py `_personal_app`). An adult whose profile may use the
@@ -103,6 +104,22 @@ async def phone_telegram_code(request: Request, ctx: AppContext = Depends(get_co
         raise HTTPException(status.HTTP_409_CONFLICT, "Choose whose app this is in the admin.")
     made = bot_of(ctx).make_code(account.id)
     ctx.audit.record(actor=f"panel:{panel.id}", action="inbox.telegram_code",
+                     target=account.id, request=request)
+    return made
+
+
+@router.post("/signal-code")
+async def phone_signal_code(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """The same for Signal (inbox/signal_bot.py): the owner of this app only."""
+    from homeframe.inbox.signal_bot import bot_of
+    from homeframe.panels.personal import owner
+
+    panel = await _app(request, ctx)
+    account = owner(ctx, panel)
+    if account is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Choose whose app this is in the admin.")
+    made = bot_of(ctx).make_code(account.id)
+    ctx.audit.record(actor=f"panel:{panel.id}", action="inbox.signal_code",
                      target=account.id, request=request)
     return made
 

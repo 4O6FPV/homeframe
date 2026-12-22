@@ -354,7 +354,7 @@ def test_only_ticked_scopes_are_granted_and_a_form_cannot_invent_one(on) -> None
 def test_an_approver_can_untick_but_never_add_to_what_was_asked(on) -> None:
     """The consent page lists what the client asked for and nothing else, and
     a form that ticks more (a changed page, a crafted post) gets only that."""
-    client_id = register(on)
+    client_id = register(on, name="First")
     page = consent(on, client_id, scope="read lists tv")
     offered = re.findall(r'name="scope" value="([^"]+)"', page.text)
     assert sorted(offered) == ["lists", "read", "tv"]
@@ -362,10 +362,12 @@ def test_an_approver_can_untick_but_never_add_to_what_was_asked(on) -> None:
     code = code_of(decide(on, ticket_of(page), scopes=("read",)))
     assert exchange(on, client_id, code).json()["scope"] == "read"
     # More than asked: only what was asked is granted.
+    client_id = register(on, name="Second")
     ticket = ticket_of(consent(on, client_id, scope="read lists"))
     code = code_of(decide(on, ticket, scopes=("read", "lists", "tv", "delete")))
     assert exchange(on, client_id, code).json()["scope"] == "read lists"
     # Nothing that was asked for ticked: nothing is granted at all.
+    client_id = register(on, name="Third")
     ticket = ticket_of(consent(on, client_id, scope="read"))
     back = decide(on, ticket, scopes=("tv", "delete"))
     assert parse_qs(urlsplit(back.headers["location"]).query)["error"] == ["access_denied"]
@@ -1083,3 +1085,69 @@ def test_pkce() -> None:
     assert not oauth.pkce_matches(CHALLENGE, "short")
     assert not oauth.pkce_matches(CHALLENGE, None)
     assert not oauth.valid_challenge("plain-text-challenge")
+
+
+# --- more access on top of a grant (incremental consent, #239) ---------------------------
+
+
+def test_asking_for_more_shows_only_what_is_new_and_adds_to_the_same_grant(on) -> None:
+    client_id, first = connect(on, scopes=("read",))
+    page = consent(on, client_id, scope="read boards")
+    assert page.status_code == 200, page.text
+    # Only the new scope is offered, ticked; what it holds is said, not asked again.
+    assert re.findall(r'name="scope" value="([^"]+)"', page.text) == ["boards"]
+    assert "Already allowed" in page.text and "What is new" in page.text
+    code = code_of(decide(on, ticket_of(page), scopes=("boards",)))
+    more = exchange(on, client_id, code)
+    assert more.status_code == 200, more.text
+    assert more.json()["scope"] == "read boards"
+    # The same assistant, not a second one; its old tokens are replaced.
+    assert len(on.get("/api/automation/keys").json()["assistants"]) == 1
+    assert rpc(on, first["access_token"], {"jsonrpc": "2.0", "id": 2, "method": "ping"}
+               ).status_code == 401
+    assert rpc(on, more.json()["access_token"], {"jsonrpc": "2.0", "id": 2, "method": "ping"}
+               ).status_code == 200
+    assert refresh(on, client_id, more.json()["refresh_token"]).json()["scope"] == "read boards"
+
+
+def test_more_access_cannot_add_what_was_not_asked_and_denying_changes_nothing(on) -> None:
+    client_id, _ = connect(on, scopes=("read",))
+    ticket = ticket_of(consent(on, client_id, scope="read boards"))
+    code = code_of(decide(on, ticket, scopes=("boards", "delete", "tv")))
+    assert exchange(on, client_id, code).json()["scope"] == "read boards"
+    ticket = ticket_of(consent(on, client_id, scope="read boards rules"))
+    back = decide(on, ticket, decision="deny", scopes=("rules",))
+    assert parse_qs(urlsplit(back.headers["location"]).query)["error"] == ["access_denied"]
+    (assistant,) = on.get("/api/automation/keys").json()["assistants"]
+    assert assistant["scopes"] == ["read", "boards"]
+
+
+def test_more_access_for_a_grant_that_is_gone_gives_nothing(on) -> None:
+    client_id, first = connect(on, scopes=("read",))
+    ticket = ticket_of(consent(on, client_id, scope="read boards"))
+    (assistant,) = on.get("/api/automation/keys").json()["assistants"]
+    assert on.delete(f"/api/automation/assistants/{assistant['id']}").status_code == 200
+    back = decide(on, ticket, scopes=("boards",))
+    assert back.status_code == 400 and "ran out" in back.text
+    assert on.get("/api/automation/keys").json()["assistants"] == []
+
+
+def test_a_tool_the_scopes_do_not_cover_is_403_insufficient_scope(on) -> None:
+    _client_id, tokens = connect(on, scopes=("read",))
+    call = {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": {"name": "add_list_item", "arguments": {}}}
+    out = rpc(on, tokens["access_token"], call)
+    assert out.status_code == 403, out.text
+    challenge = out.headers["www-authenticate"]
+    assert 'error="insufficient_scope"' in challenge
+    assert 'scope="read lists"' in challenge
+    assert "resource_metadata=" in challenge
+    body = out.json()
+    assert body["id"] == 7 and body["error"]["data"] == {
+        "error": "insufficient_scope", "scope": "lists"}
+    assert "request_access" in body["error"]["message"]
+    # A tool that does not exist, and one that needs nothing, are not this.
+    nothing = {**call, "params": {"name": "no_such_tool", "arguments": {}}}
+    assert rpc(on, tokens["access_token"], nothing).status_code == 200
+    mine = {**call, "params": {"name": "get_my_access", "arguments": {}}}
+    assert rpc(on, tokens["access_token"], mine).status_code == 200

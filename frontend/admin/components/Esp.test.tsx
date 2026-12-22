@@ -23,16 +23,16 @@ import { statusScreen, WithHouseStatus } from '../lib/houseStatus.testutil';
 
 const BOARDS = [
   { id: 'guition_4848s040', name: 'Guition ESP32-S3-4848S040 (4", 480x480)', width: 480, height: 480,
-    note: 'Sold with or without a relay module; the relays are not in this config.',
+    rotations: [0, 180], note: 'Sold with or without a relay module; the relays are not in this config.',
     sources: [{ title: 'ESPHome device database: Guition ESP32-S3-4848S040', url: 'https://devices.esphome.io/devices/Guition-ESP32-S3-4848S040' }] },
   { id: 'sunton_8048s043c', name: 'Sunton ESP32-8048S043C (4.3", 800x480, capacitive)', width: 800, height: 480,
-    note: '', sources: [{ title: 'ESPHome device database: Sunton-ESP32-8048S043C', url: 'https://devices.esphome.io/devices/Sunton-ESP32-8048S043C' }] },
+    rotations: [0, 180], note: '', sources: [{ title: 'ESPHome device database: Sunton-ESP32-8048S043C', url: 'https://devices.esphome.io/devices/Sunton-ESP32-8048S043C' }] },
 ];
 
 function remote(overrides: Partial<EspScreen> = {}): EspScreen {
   return {
     id: 'kitchen-remote', name: 'Kitchen remote', kind: 'esp', model: 'guition_4848s040',
-    model_name: BOARDS[0]!.name, width: 480, height: 480, room_id: 'kitchen', board_id: null, locale: null,
+    model_name: BOARDS[0]!.name, width: 480, height: 480, room_id: 'kitchen', board_id: null, locale: null, rotation: 0,
     has_key: true, last_seen: new Date().toISOString(), firmware: 'ESPHome 2026.12.2', rssi: -58,
     ...overrides,
   };
@@ -136,7 +136,7 @@ describe('Screens → Small touchscreens', () => {
     fireEvent.change(within(group).getByLabelText('Room'), { target: { value: 'den' } });
     fireEvent.change(within(group).getByLabelText('Language on this screen'), { target: { value: 'en-GB' } });
     fireEvent.click(within(group).getByRole('button', { name: 'Save settings' }));
-    await waitFor(() => expect(mocks.patchEspScreen).toHaveBeenCalledWith('kitchen-remote', { room_id: 'den', locale: 'en-GB' }));
+    await waitFor(() => expect(mocks.patchEspScreen).toHaveBeenCalledWith('kitchen-remote', { room_id: 'den', locale: 'en-GB', rotation: 0 }));
     expect((await within(row).findByText(/Now download the config again/)).textContent).toContain('ESPHome');
   });
 

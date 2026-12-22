@@ -27,7 +27,7 @@ from PIL import Image
 
 from homeframe.inbox import signal_bot, telegram
 from homeframe.inbox.signal_bot import SignalApi, bot_of
-from tests.conftest import AdminClient
+from tests.conftest import AdminClient, without_session
 
 URL = "http://signal.example.test:8080"
 NUMBER = "+15550100"
@@ -312,3 +312,24 @@ def test_someone_signed_in_links_themselves_only(admin_client: AdminClient,
     assert mine == {"enabled": True, "bot": NUMBER, "linked": False}
     made = admin_client.post("/api/inbox-settings/signal/me/code")
     assert made.status_code == 200 and len(made.json()["code"]) == telegram.CODE_LENGTH
+
+
+def test_a_phone_links_its_own_person_and_nobody_else(admin_client: AdminClient, app,
+                                                      fake: FakeSignal) -> None:
+    from tests.integration.test_household_inbox import _phone
+
+    headers = _phone(admin_client)  # Sam's own app
+    with without_session(admin_client) as raw:
+        early = raw.post("/api/agent/personal/inbox/signal-code", headers=headers)
+        assert early.status_code == 422, "no code while Signal is off"
+    _turn_on(admin_client)
+    with without_session(admin_client) as raw:
+        made = raw.post("/api/agent/personal/inbox/signal-code", headers=headers)
+        assert made.status_code == 200, made.text
+        assert made.json()["link"] == f"https://signal.me/#p/{NUMBER}"
+        assert made.json()["bot"] == NUMBER
+        refused = raw.post("/api/agent/personal/inbox/signal-code")
+        assert refused.status_code in (401, 403)
+    fake.message(text=made.json()["code"].lower())
+    _poll(app)
+    assert fake.replies()[-1].startswith("Linked as Sam.")

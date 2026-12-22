@@ -57,8 +57,10 @@ def test_the_boards_tiles_become_the_controls_in_its_order() -> None:
 
 def test_a_displays_backlight_is_not_one_of_the_rooms_lights() -> None:
     """#286: "Lights" on the panel would have switched the panel itself off."""
-    def light(platform: str, device: str | None, category: str | None = None) -> SimpleNamespace:
-        return SimpleNamespace(platform=platform, device_name=device, entity_category=category)
+    def light(platform: str, device: str | None, category: str | None = None,
+              unique_id: str = "") -> SimpleNamespace:
+        return SimpleNamespace(platform=platform, device_name=device, entity_category=category,
+                               unique_id=unique_id)
 
     entities = {
         "light.office_panel_backlight": light("esphome", "Office Panel"),
@@ -67,10 +69,13 @@ def test_a_displays_backlight_is_not_one_of_the_rooms_lights() -> None:
         "light.tv_backlight": light("esphome", "TV strip"),
         "light.kitchen_ceiling": light("hue", "Office panel"),
         "sensor.office_panel_wifi": light("esphome", "Office Panel"),
+        # Renamed since it was installed: the old entity id and device name (#286).
+        "light.old_name_backlight": light(
+            "esphome", "Old name", unique_id="AA:BB:CC:DD:EE:FF-light-backlight"),
     }
     skip = backlights(entities, ["Office panel"])
     assert skip == {"light.office_panel_backlight", "light.hall_remote_backlight",
-                    "light.cyd_display_backlight"}
+                    "light.cyd_display_backlight", "light.old_name_backlight"}
     config = {"tiles": [{"kind": "light", "entities": [
         "light.office_panel_backlight", "light.kitchen_ceiling", "light.kitchen_counter"]}]}
     controls = from_config(config, HOUSE, "Kitchen", skip=skip)

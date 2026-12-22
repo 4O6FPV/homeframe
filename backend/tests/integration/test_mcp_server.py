@@ -171,9 +171,17 @@ def test_a_tool_outside_the_keys_scopes_is_unknown_and_a_failure_is_a_result(
 ) -> None:
     switch(admin_client, True)
     reader = make_key(admin_client, scopes=["read"])
-    refused = call(admin_client, reader, "tools/call",
-                   {"name": "show_message", "arguments": {"message": "hi"}})
-    assert refused["error"]["code"] == -32602
+    # A real tool the key could hold: 403 with the scope to ask for (MCP
+    # authorization's insufficient scope); one that does not exist: unknown.
+    refused = rpc(admin_client, reader, {
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": "show_message", "arguments": {"message": "hi"}}})
+    assert refused.status_code == 403, refused.text
+    assert 'error="insufficient_scope"' in refused.headers["www-authenticate"]
+    assert 'scope="read screens"' in refused.headers["www-authenticate"]
+    assert refused.json()["error"]["data"]["scope"] == "screens"
+    unknown = call(admin_client, reader, "tools/call", {"name": "no_such_tool", "arguments": {}})
+    assert unknown["error"]["code"] == -32602
     writer = make_key(admin_client)
     failed = call(admin_client, writer, "tools/call",
                   {"name": "show_board", "arguments": {"board": "nope", "screens": ["x"]}})

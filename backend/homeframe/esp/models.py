@@ -13,7 +13,7 @@ import secrets
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.core.languages import validate_screen_locale
 from homeframe.esp.boards import BOARDS
@@ -35,6 +35,9 @@ class EspScreen(BaseModel):
     # The language of its date and weather line; None uses the house's.
     locale: str | None = Field(default=None, max_length=35)
 
+    # How it is mounted: 0 as it comes, 180 upside down.
+    rotation: int = 0
+
     token_hash: str | None = None
     token_created_at: str | None = None
     created_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
@@ -51,6 +54,12 @@ class EspScreen(BaseModel):
         if value not in BOARDS:
             raise ValueError("unknown board")
         return value
+
+    @model_validator(mode="after")
+    def _rotation(self) -> EspScreen:
+        if self.rotation not in BOARDS[self.model].rotations:
+            raise ValueError("that board cannot be mounted that way")
+        return self
 
     @field_validator("locale", mode="before")
     @classmethod

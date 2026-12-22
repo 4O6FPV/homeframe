@@ -137,13 +137,15 @@ function Add({ listing, rooms, onKeyed }: {
 function ScreenSettings({ screen, rooms, onSaved }: { screen: EspScreen; rooms: RoomInfo[]; onSaved: () => void }) {
   const [room, setRoom] = useState(screen.room_id ?? '');
   const [locale, setLocale] = useState<string | null>(screen.locale ?? null);
+  const [rotation, setRotation] = useState(screen.rotation ?? 0);
   const house = useHouseLanguage();
   const [status, setStatus] = useState<Feedback>(null);
-  const changed = room !== (screen.room_id ?? '') || (locale ?? '') !== (screen.locale ?? '');
+  const changed = room !== (screen.room_id ?? '') || (locale ?? '') !== (screen.locale ?? '')
+    || rotation !== (screen.rotation ?? 0);
   const save = async () => {
     setStatus({ tone: 'busy', message: t('admin.esp.settings.saving') });
     try {
-      await api.patchEspScreen(screen.id, { room_id: room, locale: locale ?? '' });
+      await api.patchEspScreen(screen.id, { room_id: room, locale: locale ?? '', rotation });
       setStatus({ tone: 'ok', message: t(changed ? 'admin.esp.settings.savedReflash' : 'admin.esp.settings.saved') });
       onSaved();
     } catch (cause) {
@@ -162,6 +164,14 @@ function ScreenSettings({ screen, rooms, onSaved }: { screen: EspScreen; rooms: 
         <label className="hda-field__label" htmlFor={`esp-language-${screen.id}`}>{t('admin.esp.settings.language')}</label>
         <ScreenLanguage id={`esp-language-${screen.id}`} value={locale} house={house} onChange={setLocale} />
         <span className="hda-field__hint">{t('admin.esp.settings.languageHint')}</span>
+      </div>
+      <div className="hda-field">
+        <label className="hda-field__label" htmlFor={`esp-mounted-${screen.id}`}>{t('admin.esp.settings.mounted')}</label>
+        <Select id={`esp-mounted-${screen.id}`} value={String(rotation)} onChange={(event) => setRotation(Number(event.target.value))}>
+          <option value="0">{t('admin.esp.settings.mountedUp')}</option>
+          <option value="180">{t('admin.esp.settings.mountedDown')}</option>
+        </Select>
+        <span className="hda-field__hint">{t('admin.esp.settings.mountedHint')}</span>
       </div>
       <Note>{t('admin.esp.settings.reflash')}</Note>
       <div className="hda-row">

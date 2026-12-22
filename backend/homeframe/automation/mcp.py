@@ -20,7 +20,7 @@ from typing import Any
 from homeframe import __version__
 from homeframe.automation import core
 from homeframe.automation.core import ActionError, Caller
-from homeframe.automation.scopes import READ, SERVICE_BUTTONS
+from homeframe.automation.scopes import KEY_SCOPES, READ, SERVICE_BUTTONS
 
 #: Newest first: an unknown version from a client gets the newest.
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -38,8 +38,9 @@ INSTRUCTIONS = (
     "people read them on a wall. Do only what the household asked for. A change to a board's "
     "tiles is a proposal: a person reviews and publishes it in Homeframe's admin, so say that "
     "it is waiting for them; so is a proposed rule or board copy. When a tool needs a "
-    "permission this assistant lacks, ask for it with request_access and say an adult has to "
-    "approve it. Locks, garage doors "
+    "permission this assistant lacks, the call is refused with insufficient_scope and the "
+    "scope: sign in again asking for it (an adult approves only what is new), or ask for it "
+    "with request_access and say an adult has to approve it. Locks, garage doors "
     "and alarms cannot be controlled through Homeframe. Every change is written to the "
     "household's audit log under this key."
 )
@@ -110,12 +111,49 @@ def _tool(act: core.Action, caller: Caller) -> dict[str, Any]:
     }
 
 
+def insufficient_text(scope: str) -> str:
+    return (
+        f"This assistant lacks the {scope!r} scope (insufficient_scope). Sign in again "
+        f"asking for it: an adult approves only what is new. Or ask for it with "
+        "request_access (an adult approves it in Homeframe)."
+    )
+
+
+def missing_scope(message: Any, caller: Caller) -> str | None:
+    """The scope a `tools/call` needs and `caller` lacks, or None.
+
+    The tool is real (registered for MCP) and the key could hold the scope, but
+    this one does not: the transport answers it as the authorization spec asks
+    (api/mcp.py: 403, `error="insufficient_scope"`), so a client can sign in
+    again for the scope. A tool that does not exist, or needs nothing, is None.
+    """
+    import homeframe.automation.catalog  # noqa: F401 - registers every action
+
+    if not isinstance(message, dict) or message.get("method") != "tools/call":
+        return None
+    params = message.get("params")
+    name = params.get("name") if isinstance(params, dict) else None
+    act = core.ACTIONS.get(name) if isinstance(name, str) else None
+    if act is None or not act.mcp or core.may(caller, act) or act.scope not in KEY_SCOPES:
+        return None
+    return act.scope
+
+
 async def _call(ctx: Any, params: dict[str, Any], caller: Caller) -> dict[str, Any]:
     name = params.get("name")
     arguments = params.get("arguments") or {}
     if not isinstance(arguments, dict):
         raise RpcError(INVALID_PARAMS, "arguments must be an object")
     if name not in {act.name for act in tools(caller)}:
+        needed = missing_scope({"method": "tools/call", "params": params}, caller)
+        if needed is not None:
+            # Over HTTP the front door has already said 403 insufficient_scope;
+            # this is the same answer for a caller that reaches here without it.
+            return {
+                "content": [{"type": "text", "text": insufficient_text(needed)}],
+                "structuredContent": {"error": "insufficient_scope", "scope": needed},
+                "isError": True,
+            }
         raise RpcError(INVALID_PARAMS, f"Unknown tool: {name}")
     try:
         result = await core.run(ctx, str(name), arguments, caller)

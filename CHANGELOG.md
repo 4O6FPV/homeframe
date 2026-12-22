@@ -37,6 +37,10 @@ would notice adds a line here; the release moves them under a new version.
   delivery. You check out in Kroger's app. Built from Kroger's documented API
   and not yet tried against a real account. Instacart isn't offered: its API
   is for business partners only.
+- **Link Signal or Telegram from the phone apps (#136):** the household inbox on
+  the Android and Apple phone apps has Link Signal and Link Telegram buttons that
+  give you a one-time code and open the app to send it to the house's bot, the
+  same as the admin's Account page.
 - **Connected assistants (#239):** a connected assistant's permissions change
   in place under Settings → API and assistants (no reconnecting), and what is
   taken away stops at once. An assistant that needs more can ask: the request
@@ -46,6 +50,7 @@ would notice adds a line here; the release moves them under a new version.
   taken back at once. Assistants can also propose a rule (only ones that show
   things), a copy of a board, a phone's, tablet's or TV's own layout of a
   board, and a tile shown twice; each waits for a person.
+- Connected assistants: a tool the assistant's scopes don't cover is now refused the standard way (HTTP 403, `insufficient_scope`, with the scope to ask for), and signing in again for more shows the admin only what's new and adds it to the same assistant. `request_access` still works. Rule proposals can say who must be home or away, and the review shows it by name.
 - **"Give Sam the TV for an hour" (#239):** the grant-by-voice sentences take
   "give ..." too ("give the lights to Mia for 30 minutes", "give Sam TV time
   for an hour"); they win over Home Assistant's own sentences.
@@ -127,6 +132,10 @@ would notice adds a line here; the release moves them under a new version.
   **Screens → Add a screen → Small touchscreen**. Its pins are LCDwiki's and its
   display is ESPHome's own `ES3C28P` model, so it needs ESPHome 2026.12.0 or
   later ([docs/ESP32-SCREENS.md](docs/ESP32-SCREENS.md)).
+- **Small touchscreens mounted upside down (#286):** each screen has a Mounted
+  choice, the usual way up or upside down. Upside down turns the picture
+  around (LVGL's rotation) and flips the touch to match, so there is no YAML
+  to edit by hand.
 - **Whole sentences for translators (#74):** a few admin sentences said in
   pieces around a code, an address or a rule are one message now (a new
   `sentence()` helper puts elements where the translation's placeholders
