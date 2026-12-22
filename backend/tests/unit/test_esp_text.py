@@ -4,6 +4,7 @@ only the glyphs the screen can be asked to draw in its fonts."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -13,16 +14,19 @@ import yaml
 from homeframe.eink.words import WORDS, day_and_date, word
 from homeframe.esp.config import Controls, Light, Spec, config_yaml
 from homeframe.esp.samples import ARABIC, ARABIC_WORDS, CJK_NAMES, MIXED_NAMES
-from homeframe.esp.state import date_line, screen_words, weather_line, western_digits
+from homeframe.esp.state import date_line, screen_words, sent, weather_line, western_digits
 from homeframe.esp.text import (
     ARABIC_ALPHABET,
+    ARABIC_DIGITS,
     LATIN_ONLY,
     LRM,
     ScreenWords,
     extra_glyphs,
+    lv_order,
     lv_shape,
     screen_text,
     sent_scripts,
+    unmarked,
 )
 from tests.unit.test_esp_config import Loader, page, widgets
 
@@ -142,14 +146,84 @@ def test_an_arabic_house_is_right_to_left_in_arabic() -> None:
     # The whole alphabet (an alert may be in any Arabic words), nothing of CJK.
     assert set(extras(config)) == {"Noto Sans Arabic"}
     assert set(extras(config)["Noto Sans Arabic"]) == ARABIC_ALPHABET
-    # "2:05 م": the marks are Arabic, and a left-to-right mark keeps the time in order.
-    show = next(s for s in config["script"] if s["id"] == "show_clock")
-    text = show["then"][0]["if"]["then"][0]["lvgl.label.update"]["text"]
+    # "2:05 م" in a house with Western digits (ar-MA): the marks are Arabic,
+    # and a left-to-right mark keeps the time in order.
+    western = replace(ARABIC_WORDS, indic=False)
+    config = load(ARABIC, western, room="المجلس")
+    text = clock_text(config)
     assert text["format"] == f"%d:%02d{LRM} %s"
     assert '"ص"' in text["args"][2] and '"م"' in text["args"][2]
     assert extras(config, "font_clock") == {"Noto Sans Arabic": "ﺹﻡ" + LRM}
     # A 24-hour Arabic clock needs no marks.
-    assert "extras" not in font(load(ARABIC, ARABIC_WORDS, hour12=False), "font_clock")
+    assert "extras" not in font(load(ARABIC, western, hour12=False), "font_clock")
+
+
+def clock_text(config: dict):
+    show = next(s for s in config["script"] if s["id"] == "show_clock")
+    return show["then"][0]["if"]["then"][0]["lvgl.label.update"]["text"]
+
+
+def lvgl_draws(logical: str) -> str:
+    """What LVGL's bidi (lv_bidi.c, 9.6) shows, left to right, for a line of
+    Arabic letters, Arabic-Indic digits and neutrals in a right-to-left page:
+    one right-to-left run, reversed letter by letter (only Western digits are
+    weak and kept in order, and this text has none)."""
+    assert not any(ch.isascii() and ch.isalnum() for ch in logical)
+    return logical[::-1]
+
+
+def test_arabic_indic_digits_reach_the_screen_the_right_way_round() -> None:
+    # Each number back to front, separators inside it too; nothing else moves.
+    assert lv_order("السبت، ٣١ أكتوبر") == "السبت، ١٣ أكتوبر"
+    assert lv_order("٢١:٣٠ و ١٢٫٥٪") == "٠٣:١٢ و ٥٫٢١٪"
+    assert lv_order(lv_order("٢١:٣٠")) == "٢١:٣٠"
+    # Drawn by LVGL, the number reads as written: ٣١ on the screen, left to right.
+    assert "٣١" in lvgl_draws(lv_order("السبت، ٣١ أكتوبر"))
+    assert lvgl_draws(lv_order("٢١:٣٠")) == "٢١:٣٠"
+    # An Egyptian house is sent them; a Moroccan one (Western digits) is not.
+    moment = datetime(2026, 10, 31, 9, 0)
+    egypt = date_line(moment, "ar-EG")
+    assert "٣١" in egypt and sent(egypt, 40, "ar-EG") == lv_order(egypt)
+    assert sent(date_line(moment, "ar-MA"), 40, "ar-MA") == date_line(moment, "ar-MA")
+    assert "31" in sent(date_line(moment, "ar-MA"), 40, "ar-MA")
+    weather = SimpleNamespace(condition="مطر", temperature="١١°", high="١٤°", low="٦°")
+    line = lv_order(weather_line(weather, "ar-EG"))  # as sent: each number back to front
+    assert line.startswith("مطر ١١") and "العظمى ١٤" in line and "الصغرى ٦" in line
+    # Persian digits are not Arabic's: Western ones still.
+    assert screen_text("۴۵", scripts=sent_scripts("ar"), indic=True) == "45"
+    # Their glyphs are in every Arabic house's font.
+    assert set(ARABIC_DIGITS) <= ARABIC_ALPHABET
+
+
+def test_an_arabic_indic_clock() -> None:
+    assert screen_words("ar-EG").indic and screen_words("ar-SA").indic
+    assert not screen_words("ar-MA").indic and not screen_words("en-US").indic
+    config = load(ARABIC, ARABIC_WORDS, room="المجلس")
+    text = clock_text(config)
+    # A lambda that writes the time in Arabic-Indic digits, back to front, then the mark.
+    assert isinstance(text, str) and "strlen(t) - 1; i >= 0; i--" in text
+    assert "".join(ARABIC_DIGITS[:10]) in text.replace('"', "").replace(", ", "")
+    assert '"ص"' in text and '"م"' in text and LRM not in text
+    clock = extras(config, "font_clock")["Noto Sans Arabic"]
+    assert set(ARABIC_DIGITS[:10]) <= set(clock) and set("ﺹﻡ") <= set(clock)
+    plain = clock_text(load(ARABIC, ARABIC_WORDS, hour12=False))
+    assert "%02d:%02d" in plain and "mark" not in plain
+
+
+def test_marks_lvgl_cannot_place_are_stripped() -> None:
+    # Harakat, shadda, sukun, the dagger alef and a Quranic mark: the letters stay.
+    assert unmarked("مُحَمَّدٌ") == "محمد"
+    assert unmarked("رَحْمٰن ۖ") == "رحمن "
+    # Their presentation forms and the mark-only ligatures go too.
+    assert unmarked("ﹰﹲﹴﹶ\uFC60") == ""
+    # Hamza and madda letters are letters.
+    assert unmarked("آأإؤئ") == "آأإؤئ"
+    # Hebrew points and cantillation, and a letter with a dagesh written as one glyph.
+    assert unmarked("שָׁלוֹם") == "שלום"
+    assert unmarked("\uFB2A\uFB35") == "שו"
+    assert screen_text("בְּרֵאשִׁית") == "בראשית"
+    # Nothing reaches the screen as a lone mark.
+    assert screen_text("مُحَمَّد ٣", scripts=sent_scripts("ar")) == "محمد 3"
 
 
 def test_names_with_no_drawable_letters_fall_back_to_the_houses_words() -> None:

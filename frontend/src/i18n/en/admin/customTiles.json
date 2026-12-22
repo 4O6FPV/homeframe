@@ -10,7 +10,7 @@
   "admin.customTiles.review.title": "Add “{name}”?",
   "admin.customTiles.review.version": "Version {version}",
   "admin.customTiles.review.by": "by {author}",
-  "admin.customTiles.review.hash": "Fingerprint",
+  "admin.customTiles.review.hash": "Fingerprint: {hash}",
   "admin.customTiles.review.hashHint": "The same file always has the same fingerprint. If its author published one, compare them.",
   "admin.customTiles.review.hashGallery": "Homeframe checked that this file is exactly the one the maintainers signed.",
   "admin.customTiles.review.already": "This exact tile is already installed.",

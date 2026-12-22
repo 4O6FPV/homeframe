@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -250,6 +251,39 @@ class InputKeyTests(ReuseCase):
         self.assertEqual(self.key("admin-crawl", ""), before)
         self.repo.change("backend/homeframe/api/x.py", "X = 2\n")
         self.assertNotEqual(self.key("admin-crawl", ""), before)
+
+
+    def test_the_admin_crawls_own_code_and_baseline_are_inputs(self) -> None:
+        self.repo.change("backend/homeframe/api/x.py", "X = 1\n")
+        for path in ("tools/admincrawl/crawl.py", "tools/admincrawl/baseline.json", "scripts/admin-crawl.sh"):
+            with self.subTest(path):
+                before = self.key("admin-crawl", "")
+                self.repo.change(path, f"# {path}\n")
+                self.assertNotEqual(self.key("admin-crawl", ""), before)
+
+
+class TouchesTests(unittest.TestCase):
+    """An uncommitted change is not in the key: ci.sh asks `touches` instead."""
+
+    def run_touches(self, files: list[str]) -> tuple[int, list[str]]:
+        out = subprocess.run([sys.executable, str(REPO / "scripts/ci_reuse.py"), "touches", "admin-crawl"],
+                             input="".join(f + "\n" for f in files), capture_output=True, text=True)
+        return out.returncode, out.stdout.split()
+
+    def test_a_diff_to_the_crawls_code_or_baseline_selects_it(self) -> None:
+        for path in ("tools/admincrawl/baseline.json", "tools/admincrawl/crawl.py", "scripts/admin-crawl.sh",
+                     "tools/uiqa/crawl/a11y.py", "frontend/admin/App.tsx", "backend/homeframe/api/x.py"):
+            with self.subTest(path):
+                self.assertEqual(self.run_touches(["docs/a.md", path]), (0, [path]))
+
+    def test_other_changes_do_not(self) -> None:
+        code, hit = self.run_touches(["backend/homeframe/b.py", "frontend/admin/a.test.tsx",
+                                      "tools/admincrawl/README.md", "tools/admincrawlish/x.py", ""])
+        self.assertEqual((code, hit), (1, []))
+
+    def test_ci_sh_asks_it_for_uncommitted_changes(self) -> None:
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('python3 scripts/ci_reuse.py touches admin-crawl <<< "$UNCOMMITTED"', script)
 
 
 class CiShTests(unittest.TestCase):

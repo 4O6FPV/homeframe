@@ -622,6 +622,61 @@ def test_an_album_from_a_nextcloud_folder(admin_client: AdminClient) -> None:
     assert len(remote.cached_keys(album_id)) == 2
 
 
+def test_a_nextcloud_album_with_its_subfolders(admin_client: AdminClient) -> None:
+    """#239: an album can read the folders inside its folder too, a few levels
+    deep, never a folder on another host, and sorted by path below the folder."""
+    from homeframe.pictures import remote
+    from homeframe.standalone import caldav
+
+    remote._index.clear()
+    remote._albums.clear()
+    cloud = FakeCalDAV(host="cloud.example.test", root="/remote.php/dav/")
+    cloud.add_calendar("personal", name="Personal")
+    cloud.add_file("Photos/Frame/top.jpg", _jpeg())
+    cloud.add_file("Photos/Frame/2024/beach.jpg", _jpeg())
+    cloud.add_file("Photos/Frame/2024/Summer/lake.jpg", _jpeg())
+    cloud.add_file("Photos/Frame/a/b/c/three.jpg", _jpeg())
+    cloud.add_file("Photos/Frame/a/b/c/d/four.jpg", _jpeg())
+    cloud.add_file("Photos/Frame/.hidden/skip.jpg", _jpeg())
+    cloud.add_file("Photos/Other/elsewhere.jpg", _jpeg())
+    cloud.stray_folders = ["https://evil.example.test/remote.php/dav/files/x/Photos/Frame/x/",
+                           "/remote.php/dav/files/sam%40example.test/Photos/Other/"]
+    admin_client.raw.app.state.ctx.local._transport = cloud.transport
+    connected = admin_client.post("/api/connections/dav", json={
+        "provider": "nextcloud", "url": "https://cloud.example.test",
+        "username": cloud.username, "password": cloud.password})
+    account = connected.json()["account"]
+
+    made = admin_client.post("/api/tv-hub/albums", json={
+        "name": "All", "kind": "nextcloud", "source": f"{account}:Photos/Frame\nsubfolders"})
+    assert made.status_code == 200, made.text
+    album_id = made.json()["id"]
+    frame = next(a for a in admin_client.get("/api/tv-hub/albums").json() if a["id"] == album_id)
+    assert frame["source"] == f"{account}:Photos/Frame\nsubfolders"
+    # top, 2024/beach, 2024/Summer/lake, a/b/c/three: not four levels down, not
+    # the hidden folder, not the other host's folder or the folder outside.
+    assert (frame["count"], frame["error"]) == (4, ""), frame
+    assert all(r.headers["host"] == "cloud.example.test" for r in cloud.seen)
+    listed = [r.url.path for r in cloud.seen if r.method == "PROPFIND" and "/files/" in r.url.path]
+    assert not any("Other" in path or ".hidden" in path or "/d/" in path for path in listed)
+
+    local = admin_client.raw.app.state.ctx.local
+    dav = local.config().dav_account(account)
+    found = asyncio_run(caldav.list_pictures(
+        dav.server, dav.username, local.store.dav_password(account), "Photos/Frame",
+        subfolders=True, transport=cloud.transport))
+    assert [f.name for f in found] == ["beach.jpg", "lake.jpg", "three.jpg", "top.jpg"]
+    capped = asyncio_run(caldav.list_pictures(
+        dav.server, dav.username, local.store.dav_password(account), "Photos/Frame",
+        subfolders=True, limit=2, transport=cloud.transport))
+    assert len(capped) == 2
+    # Without the option, the folder's own pictures only.
+    alone = asyncio_run(caldav.list_pictures(
+        dav.server, dav.username, local.store.dav_password(account), "Photos/Frame",
+        transport=cloud.transport))
+    assert [f.name for f in alone] == ["top.jpg"]
+
+
 def asyncio_run(awaitable):
     import asyncio
 

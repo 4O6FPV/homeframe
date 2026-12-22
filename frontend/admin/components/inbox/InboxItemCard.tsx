@@ -32,6 +32,7 @@ export function inboxLine(item: Pick<InboxItem, 'by_name' | 'kind' | 'at' | 'via
     item.link_host ? t('admin.inbox.linkOn', { host: item.link_host }) : '',
     item.via === 'email' ? t('admin.inbox.byEmail') : '',
     item.via === 'telegram' ? t('admin.inbox.byTelegram') : '',
+    item.via === 'signal' ? t('admin.inbox.bySignal') : '',
     when(item.at, now),
   ].filter(Boolean).join(' · ');
 }

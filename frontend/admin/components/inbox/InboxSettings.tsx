@@ -3,7 +3,7 @@
  * an AI server of the household's own), how long originals are kept, and the
  * optional email mailbox, and whether wall screens offer what waits (decided
  * there with an adult's PIN; off unless checked), and the household's own
- * Telegram bot (off unless checked). A key, a password or a token is never shown back: the form
+ * Telegram bot and Signal number (each off unless checked). A key, a password or a token is never shown back: the form
  * says one is stored, and an empty field keeps it.
  */
 
@@ -32,10 +32,13 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
   const [token, setToken] = useState('');
   const [senders, setSenders] = useState('');
   const [said, setSaid] = useState<Said>(null);
+  /** As last saved: Signal's people and Test need the saved address and number. */
+  const [stored, setStored] = useState<Settings | null>(null);
 
   useEffect(() => {
     inboxApi.settings().then((loaded) => {
       setForm(loaded);
+      setStored(loaded);
       setSenders(sendersText(loaded.email.senders));
     }).catch((problem) => setSaid({ tone: 'error', message: String(problem?.message ?? problem) }));
   }, []);
@@ -43,6 +46,8 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
   if (!form) return <Section title={t('admin.inbox.settings.title')}><Status status={said} /></Section>;
 
   const set = (change: Partial<Settings>) => setForm({ ...form, ...change });
+  const signal = form.signal ?? { enabled: false, url: '', number: '' };
+  const signalSaved = Boolean(stored?.signal?.enabled && stored.signal.url && stored.signal.number);
   const setMail = (change: Partial<Settings['email']>) => setForm({ ...form, email: { ...form.email, ...change } });
 
   const save = async () => {
@@ -57,6 +62,7 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
         telegram_token: token ? token.trim() : null,
       });
       setForm(saved);
+      setStored(saved);
       setKey('');
       setPassword('');
       setToken('');
@@ -66,11 +72,12 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
       setSaid({ tone: 'error', message: problem instanceof Error ? problem.message : String(problem) });
     }
   };
-  const test = async (which: 'reader' | 'email' | 'telegram') => {
+  const test = async (which: 'reader' | 'email' | 'telegram' | 'signal') => {
     setSaid({ tone: 'busy', message: t(which === 'reader' ? 'admin.inbox.settings.testing' : 'admin.inbox.settings.checking') });
     try {
       const answer = which === 'reader' ? await inboxApi.testReader()
-        : which === 'email' ? await inboxApi.testEmail() : await inboxApi.testTelegram();
+        : which === 'email' ? await inboxApi.testEmail()
+          : which === 'signal' ? await inboxApi.testSignal() : await inboxApi.testTelegram();
       setSaid({ tone: answer.ok ? 'ok' : 'error', message: answer.message });
     } catch (problem) {
       setSaid({ tone: 'error', message: problem instanceof Error ? problem.message : String(problem) });
@@ -159,6 +166,26 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
           </>
         ) : null}
       </FieldGroup>
+      <FieldGroup legend={t('admin.inbox.signal.title')} hint={t('admin.inbox.signal.hint')}>
+        <Check
+          label={t('admin.inbox.signal.on')}
+          checked={Boolean(form.signal?.enabled)}
+          onChange={(e) => set({ signal: { ...signal, enabled: e.target.checked } })}
+        />
+        {form.signal?.enabled ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={t('admin.inbox.signal.url')} hint={t('admin.inbox.signal.urlHint')}>
+                <Input value={signal.url} autoComplete="off" onChange={(e) => set({ signal: { ...signal, url: e.target.value } })} />
+              </Field>
+              <Field label={t('admin.inbox.signal.number')} hint={t('admin.inbox.signal.numberHint')}>
+                <Input type="tel" value={signal.number} autoComplete="off" onChange={(e) => set({ signal: { ...signal, number: e.target.value } })} />
+              </Field>
+            </div>
+            {signalSaved ? <TelegramPeople on="signal" /> : null}
+          </>
+        ) : null}
+      </FieldGroup>
       <FieldGroup legend={t('admin.inbox.settings.wall')} hint={t('admin.inbox.settings.wallHint')}>
         <Check label={t('admin.inbox.settings.wallOn')} checked={Boolean(form.wall_approvals)} onChange={(e) => set({ wall_approvals: e.target.checked })} />
       </FieldGroup>
@@ -168,6 +195,7 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
         {form.provider !== 'off' ? <Button onClick={() => test('reader')}>{t('admin.inbox.settings.test')}</Button> : null}
         {form.email.enabled ? <Button onClick={() => test('email')}>{t('admin.inbox.settings.testEmail')}</Button> : null}
         {form.telegram?.enabled && form.has_telegram_token ? <Button onClick={() => test('telegram')}>{t('admin.inbox.telegram.test')}</Button> : null}
+        {signalSaved ? <Button onClick={() => test('signal')}>{t('admin.inbox.signal.test')}</Button> : null}
       </div>
       <Status status={said} />
     </Section>

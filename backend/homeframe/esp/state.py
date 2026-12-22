@@ -6,8 +6,10 @@ All of it comes from where the e-ink displays get theirs (eink/data.py
 alerts, the room's night setting, in the screen's language (the house's, or
 the one chosen for it). The words are sent as the screen can draw them
 (esp/text.py `screen_text`): Latin, Greek and Cyrillic, and in an Arabic
-house the Arabic alphabet, whose font every config of that house carries; the
-digits are Western ones (LVGL's bidi would reverse Arabic-Indic ones).
+house the Arabic alphabet, whose font every config of that house carries.
+A house that writes Arabic-Indic digits (ar-EG, ar-SA) gets them, each number
+sent back to front for LVGL's bidi (esp/text.py `lv_order`); every other
+house gets Western digits.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from homeframe.eink.refresh import SEVERITY_RANK
 from homeframe.eink.words import day_and_date, language, numbering, word
 from homeframe.esp.config import POLL_SECONDS
 from homeframe.esp.models import EspScreen
-from homeframe.esp.text import ScreenWords, region_of, screen_text, sent_scripts
+from homeframe.esp.text import ScreenWords, lv_order, region_of, screen_text, sent_scripts
 
 log = get_logger(__name__)
 
@@ -45,13 +47,27 @@ def western_digits(tag: str) -> str:
     return f"{lang}-{region}-u-nu-latn" if region else f"{lang}-u-nu-latn"
 
 
+def indic(tag: str) -> bool:
+    """Whether the screen writes Arabic-Indic digits: an Arabic house whose
+    numbers are written in them."""
+    return language(tag) == "ar" and numbering(tag) == "arab"
+
+
+def sent(text: str, limit: int, tag: str) -> str:
+    """Text the server sends the screen, as it will draw it."""
+    kept = screen_text(text, limit, sent_scripts(tag), indic=indic(tag))
+    return lv_order(kept) if indic(tag) else kept
+
+
 def screen_words(tag: str) -> ScreenWords:
     """The words the config writes onto the screen, from the product's words
-    (eink/words.py), in `tag`'s language."""
+    (eink/words.py), in `tag`'s language. The names and these words keep
+    Western digits ("ضوء 1"); the clock follows the house (`indic`)."""
     said = western_digits(tag)
     english = language(said) == "en"
     return ScreenWords(
         locale=said,
+        indic=indic(tag),
         lights=word(said, "lights"),
         light=word(said, "esp_light", number="{number}"),
         scene=word(said, "esp_scene", number="{number}"),
@@ -85,15 +101,15 @@ def weather_line(weather: Any, tag: str = "en-US") -> str:
             line += f" • {high} {low}"
         else:
             line += f" • {weather.high} / {weather.low}"
-    return screen_text(line, MAX_WEATHER, sent_scripts(tag))
+    return sent(line, MAX_WEATHER, tag)
 
 
 async def state_for(ctx, screen: EspScreen, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now()
-    locale = western_digits(screen_locale(ctx, screen))
-    scripts = sent_scripts(locale)
+    # In the house's own digits: Arabic-Indic ones where it writes them.
+    locale = screen_locale(ctx, screen)
     out: dict[str, Any] = {
-        "date": screen_text(date_line(now, locale), MAX_DATE, scripts), "weather": "", "alert": "",
+        "date": sent(date_line(now, locale), MAX_DATE, locale), "weather": "", "alert": "",
         "critical": False, "night": by_the_clock(now), "poll": POLL_SECONDS,
     }
     draft = EinkDisplay(id=screen.id, name=screen.name, protocol="esphome", model="preview",
@@ -109,8 +125,7 @@ async def state_for(ctx, screen: EspScreen, now: datetime | None = None) -> dict
                   key=lambda a: -SEVERITY_RANK.get(a.severity, -1))
     if live:
         # An alert whose words the screen cannot draw still shows as an alert.
-        out["alert"] = (screen_text(live[0].title, MAX_ALERT, scripts)
-                        or word(locale, "esp_alert"))
+        out["alert"] = sent(live[0].title, MAX_ALERT, locale) or word(locale, "esp_alert")
         out["critical"] = live[0].severity == "critical"
     if gathered.presence.asleep is not None:
         out["night"] = bool(gathered.presence.asleep)

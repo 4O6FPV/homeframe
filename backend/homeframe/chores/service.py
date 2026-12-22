@@ -689,6 +689,9 @@ class ChoreService:
                         for i, text in enumerate(r.steps)
                     ],
                     **({"one_at_a_time": True} if r.one_at_a_time else {}),
+                    **({"kind": r.kind} if r.kind != "routine" else {}),
+                    **({"check": True, "waiting": r.id not in record["routines_done"]
+                        and len(ticked.get(r.id, [])) == len(r.steps)} if r.check else {}),
                     "done": r.id in record["routines_done"],
                 }
                 for r in routines
@@ -1766,22 +1769,11 @@ class ChoreService:
             record["steps"][routine.id] = sorted(ticked)
             finished = len(ticked) == len(routine.steps)
             awarded = routine.id in record["routines_done"]
-            completed_now = finished and not awarded
+            # One a grown-up checks waits for them, unless a grown-up ticked it.
+            completed_now = (finished and not awarded
+                             and (not routine.check or actor.adult is not None))
             if completed_now:
-                entry = None
-                if routine.points:
-                    entry = self._entry(
-                        now,
-                        person=routine.person,
-                        points=routine.points,
-                        kind="routine",
-                        ref=routine.id,
-                        label=routine.name,
-                        by=actor.by,
-                        approved_by=actor.adult,
-                    )
-                    self._append(entry)
-                record["routines_done"][routine.id] = entry.id if entry else None
+                self._complete_routine(routine, record, now, actor.by, actor.adult)
             elif not finished and awarded:
                 entry_id = record["routines_done"].pop(routine.id)
                 if entry_id:
@@ -1801,9 +1793,45 @@ class ChoreService:
             self._store.save_days(days)
             view = self._view(setup, days, now)
         if completed_now:
-            self._fire(publish.EVENT_ROUTINE, {"routine_id": routine.id, "routine": routine.name,
-                                               "person": routine.person, "points": routine.points,
-                                               "by": actor.by})
+            self._routine_done(routine, actor.by)
+        self.publish(view)
+        self._send_unlocks()
+        return view
+
+    def _complete_routine(self, routine: Routine, record: dict[str, Any], now: datetime,
+                          by: str, adult: str | None) -> None:
+        entry = None
+        if routine.points:
+            entry = self._entry(now, person=routine.person, points=routine.points,
+                                kind="routine", ref=routine.id, label=routine.name,
+                                by=by, approved_by=adult)
+            self._append(entry)
+        record["routines_done"][routine.id] = entry.id if entry else None
+
+    def _routine_done(self, routine: Routine, by: str) -> None:
+        self._fire(publish.EVENT_ROUTINE, {"routine_id": routine.id, "routine": routine.name,
+                                           "person": routine.person, "points": routine.points,
+                                           "by": by})
+
+    def check_routine(self, routine_id: str, approver: str, by: str) -> dict[str, Any]:
+        """A grown-up checked it (#136): homework every subject of which is ticked."""
+        with self._lock:
+            setup, days, now = self._load()
+            routine = next(
+                (r for r in self._routines_today(setup, now.date()) if r.id == routine_id), None
+            )
+            if routine is None:
+                raise ChoreError("not_today", "That routine is not on today's list", 404)
+            record = self._today(days, now)
+            if routine.id in record["routines_done"]:
+                raise ChoreError("already_done", f"{routine.name} is already checked")
+            if len(record["steps"].get(routine.id, [])) != len(routine.steps):
+                raise ChoreError("not_finished", f"{routine.name} isn't finished yet")
+            self._complete_routine(routine, record, now, by, approver)
+            self._settle(setup, days, now)
+            self._store.save_days(days)
+            view = self._view(setup, days, now)
+        self._routine_done(routine, by)
         self.publish(view)
         self._send_unlocks()
         return view

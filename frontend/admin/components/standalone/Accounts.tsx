@@ -20,6 +20,7 @@ import { api, ApiError } from '../../api';
 import type {
   AccountCalendar, AccountProvider, CalendarAccountInfo, SignInStarted, StandaloneState,
 } from '../../api/standalone';
+import { sentence } from '../../lib/sentence';
 import { t } from '../../../src/core/i18n.js';
 import { useAction, StatusLine } from '../action';
 import { HelpLink } from '../help/HelpSheet';
@@ -179,7 +180,7 @@ export function SignIn({ onDone, onCancel, again }: {
             <a href={flow.verification_url} target="_blank" rel="noreferrer noopener">{flow.verification_url}</a>
           </p>
           <p className="m-0">
-            {t('admin.solo.acct.code')} <strong className="hda-solo-code">{flow.user_code}</strong>
+            {sentence('admin.solo.acct.code', { code: <strong className="hda-solo-code">{flow.user_code}</strong> })}
           </p>
         </div>
       ) : null}

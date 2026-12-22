@@ -12,6 +12,7 @@
 
 import { Button, Chip, Id, Note } from '../ui/ad';
 import { isolate } from '../../../src/core/format.js';
+import { sentence } from '../../lib/sentence';
 import { formatList, t } from '../../../src/core/i18n.js';
 import type { InspectedTile, TileSlot } from '../../api';
 import { fromGallery } from '../gallery/words';
@@ -68,7 +69,7 @@ export function TileReview({ found, busy, onInstall, onCancel }: {
         <Asks slots={tile.entities} />
       </div>
       <p className="m-0 text-sm text-ink-2">
-        {t('admin.customTiles.review.hash')}: <Id>{tile.hash}</Id>
+        {sentence('admin.customTiles.review.hash', { hash: <Id>{tile.hash}</Id> })}
         <br />
         {gallery ? t('admin.customTiles.review.hashGallery') : t('admin.customTiles.review.hashHint')}
       </p>

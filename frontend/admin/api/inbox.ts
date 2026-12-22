@@ -100,13 +100,15 @@ export interface InboxSettings {
   wall_approvals?: boolean;
   /** The household's own Telegram bot (its token is a secret, like the key). */
   telegram?: { enabled: boolean };
+  /** The household's own signal-cli-rest-api and the number registered in it. */
+  signal?: { enabled: boolean; url: string; number: string };
   has_openai_key?: boolean;
   has_imap_password?: boolean;
   has_telegram_token?: boolean;
 }
 
 export interface TelegramState {
-  /** The bot's user name, once Telegram said it. */
+  /** The bot's user name, once Telegram said it (on Signal: the household's number). */
   bot: string;
   /** What went wrong last, in words; empty while it works. */
   error: string;
@@ -165,4 +167,13 @@ export const inboxApi = {
   myTelegram: () => request<{ enabled: boolean; bot: string; linked: boolean }>('GET', '/api/inbox-settings/telegram/me'),
   myTelegramCode: () => request<TelegramCode>('POST', '/api/inbox-settings/telegram/me/code'),
   telegramUnlink: (user: string) => request<{ ok: boolean }>('DELETE', `/api/inbox-settings/telegram/links/${encodeURIComponent(user)}`),
+  testSignal: () => request<{ ok: boolean; message: string }>('POST', '/api/inbox-settings/test-signal'),
+  signal: () => request<TelegramState>('GET', '/api/inbox-settings/signal'),
+  signalCode: (user: string) => request<TelegramCode>('POST', '/api/inbox-settings/signal/code', { user }),
+  mySignal: () => request<{ enabled: boolean; bot: string; linked: boolean }>('GET', '/api/inbox-settings/signal/me'),
+  mySignalCode: () => request<TelegramCode>('POST', '/api/inbox-settings/signal/me/code'),
+  signalUnlink: (user: string) => request<{ ok: boolean }>('DELETE', `/api/inbox-settings/signal/links/${encodeURIComponent(user)}`),
 };
+
+/** Which messenger a link-code screen is for: the same screens serve both. */
+export type Messenger = 'telegram' | 'signal';

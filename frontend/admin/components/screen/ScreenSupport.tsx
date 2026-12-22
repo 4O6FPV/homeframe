@@ -18,6 +18,7 @@ import {
   screenSupportApi, type DeviceReport, type RemoteAccess, type SupportView,
 } from '../../api/screenSupport';
 import { formatTime } from '../../../src/core/format.js';
+import { sentence } from '../../lib/sentence';
 import { hasMessage, t } from '../../../src/core/i18n.js';
 import { duration, whenWords } from '../../lib/deviceHealth';
 import { useAction } from '../action';
@@ -301,7 +302,7 @@ function Ssh({ panelId, view, can, alive, reload }: {
             {t('admin.support.ssh.command')}{' '}
             <code className="font-mono" dir="ltr" data-support-command="">ssh {ssh.user}@{address}</code>
             {ssh.host ? (
-              <> {t('admin.support.ssh.command.host')} <code className="font-mono" dir="ltr">ssh {ssh.user}@{ssh.host}.local</code></>
+              <> {sentence('admin.support.ssh.command.host', { command: <code className="font-mono" dir="ltr">ssh {ssh.user}@{ssh.host}.local</code> })}</>
             ) : null}
           </p>
           <p className="hda-dim m-0 text-sm">

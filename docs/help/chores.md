@@ -22,6 +22,18 @@ On the chart, a step's picture shows small on its row. A routine set to one step
 
 Both are off until you choose them: a routine with no pictures and the box clear looks as it always has.
 
+## Homework
+
+Homework is a routine for one child whose steps are the subjects. It's on their chart on the days it's due, and a grown-up can check it before it counts.
+
+1. Household → Chores → **Add homework**. It starts on **Weekdays** (Monday to Friday), after school until 7 PM, checked by a grown-up. Change any of it.
+2. Under **Subjects**, write one a line: Math, Reading, Spelling. Each one is a row the child ticks off.
+3. Under **How often**, pick the days it's due (**Some days** and which ones, for homework on some days only).
+
+On the child's chart the subjects show like a routine's steps. With **A grown-up checks it before it counts** on, ticking the last subject leaves the homework **Waiting for a grown-up to check**, with a **Checked** button. On a grown-up's own phone the tap is the check; on a wall it asks for a grown-up's PIN, the same one that approves a reward. Only then is it done, and the points are added. A grown-up who ticks the last subject on their own phone has checked it. Unticking a subject later takes the points back, and it waits again.
+
+After its end time it shows as late, through the evening, until it's done or the day ends.
+
 ## A sensor creates the chore
 
 The dishwasher finishes, and "Empty the dishwasher" appears for whoever's turn it is.

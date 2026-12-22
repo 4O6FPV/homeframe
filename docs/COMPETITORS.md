@@ -1021,6 +1021,9 @@ Each line is a one-line proposal for an issue.
    [roadmap](ROADMAP.md) line, without an issue.)
 9. **Grocery delivery handoff** (Skylight with Instacart, Prism with Kroger):
    send the shopping list to a delivery cart, behind an opt-in. US first.
+   Kroger is built (opt-in, the household's own Kroger app; see
+   [help/grocery-cart.md](help/grocery-cart.md)); Instacart's API is for
+   business partners only, so it is not offered.
 10. **Two homes and custody schedules** (smoothfamily): show a child's
     current home and handover days on the calendar and in the brief.
 11. **Kids' drawings on the wall** (Lucarne): a simple drawing pad on tablets

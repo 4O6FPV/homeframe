@@ -31,6 +31,7 @@ from urllib.parse import urlsplit
 
 from homeframe.esp.boards import BOARDS, ESPHOME_VERSION, Board
 from homeframe.esp.text import (
+    ARABIC_DIGITS,
     CYRILLIC,
     GREEK,
     LRM,
@@ -636,7 +637,11 @@ def _fonts(spec: Spec, lay: Layout) -> dict:
                    "size": lay.clock_font, "bpp": 4, "glyphs": "0123456789:-APM "}
     shaped = lv_shape(spec.words.am) + lv_shape(spec.words.pm)
     marks = "".join(sorted(set(shaped) - set("0123456789:-APM ")))
-    if spec.hour12 and marks:
+    if spec.words.indic:
+        # An Arabic-Indic clock: its digits, and the 12-hour marks, from Noto Sans Arabic.
+        glyphs = ARABIC_DIGITS[:10] + (marks if spec.hour12 else "")
+        clock["extras"] = [{"file": _gfont("Noto Sans Arabic", 600), "glyphs": glyphs}]
+    elif spec.hour12 and marks:
         # The 12-hour marks of an Arabic clock ("ص", "م"), and the left-to-right
         # mark that keeps the time before them; Noto Sans Arabic draws both.
         clock["extras"] = [{"file": _gfont("Noto Sans Arabic", 600), "glyphs": marks + LRM}]
@@ -660,9 +665,38 @@ def _fonts(spec: Spec, lay: Layout) -> dict:
     return {"font": fonts}
 
 
+def _indic_clock(spec: Spec) -> Lambda:
+    """The time in Arabic-Indic digits, written back to front: LVGL's bidi
+    takes them for Arabic letters and reverses the run (esp/text.py
+    `lv_order`), so "٥٠:٢ م" is drawn "٢:٠٥ م"."""
+    digits = ", ".join(json.dumps(d, ensure_ascii=False) for d in ARABIC_DIGITS[:10])
+    if spec.hour12:
+        am, pm = (json.dumps(x, ensure_ascii=False) for x in (spec.words.am, spec.words.pm))
+        time = ('snprintf(t, sizeof(t), "%d:%02d", (now.hour + 11) % 12 + 1, now.minute);',
+                f"std::string mark = now.hour < 12 ? {am} : {pm};")
+        tail = 'out += " "; out += mark;'
+    else:
+        time = ('snprintf(t, sizeof(t), "%02d:%02d", now.hour, now.minute);', "")
+        tail = ""
+    lines = [
+        "auto now = id(clock_time).now();",
+        f"static const char *const digits[] = {{{digits}}};",
+        "char t[16];", *[x for x in time if x],
+        "std::string out;",
+        "for (int i = (int) strlen(t) - 1; i >= 0; i--) {",
+        "  if (t[i] >= '0' && t[i] <= '9') out += digits[t[i] - '0']; else out += t[i];",
+        "}",
+        *([tail] if tail else []),
+        "return out;",
+    ]
+    return Lambda("\n".join(lines))
+
+
 def _clock_update(spec: Spec) -> dict:
     now = "id(clock_time).now()"
-    if spec.hour12:
+    if spec.words.indic:
+        text: dict | Lambda = _indic_clock(spec)
+    elif spec.hour12:
         am, pm = (json.dumps(x, ensure_ascii=False) for x in (spec.words.am, spec.words.pm))
         # "2:05 م" in Arabic: the mark after the minutes keeps LVGL's bidi from
         # reading the whole time as right-to-left and reversing it.

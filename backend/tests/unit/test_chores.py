@@ -336,6 +336,59 @@ def test_a_routine_pays_once_when_its_last_step_is_ticked(house) -> None:
     assert not any(step["done"] for step in steps)
 
 
+def test_homework_a_grown_up_checks_waits_for_them_then_pays(house) -> None:
+    """#136: subjects are steps; the last tick leaves it waiting; a grown-up's check pays."""
+    setup(house.service, routines=[Routine(
+        id="homework", name="Homework", person="local_robin", kind="homework", check=True,
+        steps=["Math", "Reading"], schedule=Schedule(kind="weekly", days=[0, 1, 2, 3]),
+        window=Window(start="15:00", end="19:00"), points=3)])
+    service = house.service
+    today = person(service.today(), "local_robin")["routines"][0]
+    assert (today["kind"], today["check"], today["waiting"], today["done"]) == (
+        "homework", True, False, False)
+    with pytest.raises(ChoreError) as early:
+        service.check_routine("homework", "alex", "panel:kitchen")
+    assert early.value.code == "not_finished"
+    service.set_step("homework", 0, True, WALL)
+    view = service.set_step("homework", 1, True, WALL)
+    robin = person(view, "local_robin")
+    assert robin["routines"][0]["waiting"] and not robin["routines"][0]["done"]
+    assert robin["points"] == 0 and house.fired == [], "nothing counts before the check"
+    view = service.check_routine("homework", "alex", "panel:kitchen")
+    robin = person(view, "local_robin")
+    assert robin["routines"][0]["done"] and not robin["routines"][0]["waiting"]
+    assert robin["points"] == 3 and [e for e, _ in house.fired] == [EVENT_ROUTINE]
+    paid = service.ledger("local_robin")[0]
+    assert (paid["kind"], paid["approved_by"], paid["by"]) == ("routine", "alex", "panel:kitchen")
+    with pytest.raises(ChoreError) as twice:
+        service.check_routine("homework", "alex", "panel:kitchen")
+    assert twice.value.code == "already_done"
+    # A subject unticked after the check takes the points back, and it waits again.
+    service.set_step("homework", 1, False, WALL)
+    robin = person(service.set_step("homework", 1, True, WALL), "local_robin")
+    assert robin["points"] == 0 and robin["routines"][0]["waiting"]
+    # A grown-up ticking the last subject themselves is the check.
+    service.set_step("homework", 1, False, WALL)
+    robin = person(service.set_step("homework", 1, True, Actor(by="user:alex", adult="alex")),
+                   "local_robin")
+    assert robin["points"] == 3 and robin["routines"][0]["done"]
+
+
+def test_homework_is_only_on_its_due_days_and_a_plain_routine_has_no_check(house) -> None:
+    setup(house.service, routines=[
+        Routine(id="homework", name="Homework", person="local_robin", kind="homework",
+                steps=["Spelling"], schedule=Schedule(kind="weekly", days=[6])),
+        Routine(id="bedtime", name="Bedtime", person="local_robin", steps=["Teeth"])])
+    rows = person(house.service.today(), "local_robin")["routines"]  # a Wednesday
+    assert [r["id"] for r in rows] == ["bedtime"]
+    assert not {"kind", "check", "waiting"} & set(rows[0])
+    house.clock.at += timedelta(days=4)  # Sunday
+    rows = person(house.service.today(), "local_robin")["routines"]
+    assert [(r["id"], r.get("kind")) for r in rows] == [("homework", "homework"),
+                                                         ("bedtime", None)]
+    assert "check" not in rows[0], "a check only when chosen"
+
+
 # --- the ledger --------------------------------------------------------------------------
 
 

@@ -264,3 +264,34 @@ def test_a_routine_s_steps_carry_pictures_only_where_someone_chose_them(
     assert bedtime["one_at_a_time"] is True
     assert bedtime["steps"][0]["picture"] == {"icon": "teeth"}
     assert bedtime["steps"][1]["picture"] == {"url": "/api/wallpapers/img/u/abc123.jpg?size=sd"}
+
+
+def test_a_wall_checks_homework_with_a_grown_up_s_pin(admin_client, ctx, family,
+                                                       panel_token) -> None:
+    """Homework (#136): the child ticks the subjects; a grown-up's PIN checks it."""
+    ctx.users.set_pin(ctx.users.get("admin"), PIN)
+    homework = {"id": "homework", "name": "Homework", "person": family, "kind": "homework",
+                "check": True, "steps": ["Math", "Reading"], "points": 2,
+                "schedule": {"kind": "daily"}, "window": {"start": "15:00", "end": "19:00"}}
+    assert admin_client.put("/api/chores/setup/routines/homework",
+                            json=homework).status_code == 200
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, panel_token)
+        for step in (0, 1):
+            ticked = raw.post(f"/api/chores/routines/homework/steps/{step}", json={"done": True},
+                              headers=headers)
+            assert ticked.status_code == 200
+        (row,) = ticked.json()["people"][0]["routines"]
+        assert (row["kind"], row["waiting"], row["done"]) == ("homework", True, False)
+        url = "/api/chores/routines/homework/check"
+        asked = raw.post(url, json={}, headers=headers)
+        assert asked.status_code == 403 and asked.json()["detail"]["code"] == "pin_required"
+        checked = raw.post(url, json={"pin": PIN}, headers=headers)
+        assert checked.status_code == 200, checked.text
+        (row,) = checked.json()["people"][0]["routines"]
+        assert row["done"] and not row["waiting"]
+        again = raw.post(url, json={"pin": PIN}, headers=headers)
+        assert again.status_code == 409 and again.json()["detail"]["code"] == "already_done"
+    entry = admin_client.get(f"/api/chores/ledger?person={family}").json()["entries"][0]
+    assert (entry["kind"], entry["approved_by"], entry["by"]) == (
+        "routine", "admin", "panel:kitchen")

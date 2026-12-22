@@ -8,7 +8,8 @@ and replaces only what was still waiting.
 
 Once an hour the clock deletes originals older than the retention setting, and
 every few minutes it reads the email mailbox when one is set up. The Telegram
-bot (inbox/telegram.py) runs beside it while the household has one.
+bot (inbox/telegram.py) and the Signal number (inbox/signal_bot.py) run beside
+it while the household has them.
 """
 
 from __future__ import annotations
@@ -172,14 +173,18 @@ class InboxService:
     async def start(self) -> None:
         if self._clock is None:
             self._clock = asyncio.create_task(self._run())
+        from homeframe.inbox import signal_bot
         from homeframe.inbox.telegram import bot_of
 
         await bot_of(self._ctx).start()
+        await signal_bot.bot_of(self._ctx).start()
 
     async def stop(self) -> None:
+        from homeframe.inbox import signal_bot
         from homeframe.inbox.telegram import bot_of
 
         await bot_of(self._ctx).stop()
+        await signal_bot.bot_of(self._ctx).stop()
         if self._clock is not None:
             self._clock.cancel()
             try:

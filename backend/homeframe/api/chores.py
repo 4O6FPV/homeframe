@@ -205,6 +205,29 @@ def redeem(
     return view
 
 
+class CheckBody(BaseModel):
+    pin: str | None = Field(default=None, max_length=12)
+
+
+@router.post("/routines/{routine_id}/check")
+def check_routine(
+    routine_id: str,
+    body: CheckBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    who=Depends(require_viewer),
+) -> dict:
+    """A grown-up checked a child's homework (#136): it is done, and pays."""
+    approver = _approver(ctx, who, body.pin)
+    try:
+        view = chores_of(ctx).check_routine(routine_id, approver.id, _actor(ctx, who).by)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=approver.id, action="chores.check", target=routine_id,
+                     request=request)
+    return view
+
+
 def _only_for(ctx: AppContext, who) -> str | None:
     """Whose data this screen is limited to: a child signed in on their own
     phone or app speaks for themselves alone. None: a wall, which is the

@@ -118,6 +118,10 @@ export interface Routine {
   pictures?: string[];
   /** The chart walks it one step at a time, with one big Done. */
   one_at_a_time?: boolean;
+  /** Homework (#136): its steps are subjects. */
+  kind?: 'routine' | 'homework';
+  /** A grown-up checks it before it counts. */
+  check?: boolean;
 }
 
 export interface Reward {

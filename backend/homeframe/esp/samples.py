@@ -112,7 +112,8 @@ CASES: dict[str, tuple[str, Controls, bool, bool]] = {
 #: `screen_words("ar-EG")`; a test holds the two the same). Everything else
 #: is an English house.
 ARABIC_WORDS = ScreenWords(
-    locale="ar-EG-u-nu-latn", lights="الأضواء", light="ضوء {number}", scene="مشهد {number}",
+    locale="ar-EG-u-nu-latn", indic=True,
+    lights="الأضواء", light="ضوء {number}", scene="مشهد {number}",
     heat="التدفئة", music="الموسيقى", am="ص", pm="م",
 )
 WORDS = {"arabic": ARABIC_WORDS}

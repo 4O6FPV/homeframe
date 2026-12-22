@@ -16,5 +16,14 @@
   "admin.account.telegram.send": "In Telegram, open {bot} and send /start {code}. The code works once.",
   "admin.account.telegram.left": "Works for {time} more",
   "admin.account.telegram.open": "Open Telegram with the code filled in",
-  "admin.account.telegram.expired": "That code ran out. Get a new one."
+  "admin.account.telegram.expired": "That code ran out. Get a new one.",
+  "admin.account.signal.title": "Send on Signal",
+  "admin.account.signal.hint": "Send photos, PDFs, links and messages to the household inbox from Signal, through the household's number {bot}. Get a code here, then send it to that number from your own Signal.",
+  "admin.account.signal.get": "Get my link code",
+  "admin.account.signal.relink": "Link another Signal account",
+  "admin.account.signal.linked": "Your Signal is linked. Anything you send to {bot} goes to the household inbox. To unlink, send /stop to that number.",
+  "admin.account.signal.send": "In Signal, start a chat with {bot} and send {code}. The code works once.",
+  "admin.account.signal.left": "Works for {time} more",
+  "admin.account.signal.open": "Open a chat with the household's number",
+  "admin.account.signal.expired": "That code ran out. Get a new one."
 }

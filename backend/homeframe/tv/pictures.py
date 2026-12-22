@@ -78,7 +78,8 @@ def new_album(name: str, kind: str, immich_album_id: str, source: str = "") -> s
             raise Invalid("Pick a connected Nextcloud account.")
         if not valid_folder(folder):
             raise Invalid("Name the Nextcloud folder the photos are in, like Photos/Frame.")
-        source = f"{account}:{folder}"
+        subfolders = remote.nextcloud_subfolders(source)
+        source = f"{account}:{folder}" + (f"\n{remote.SUBFOLDERS}" if subfolders else "")
     aid = uuid.uuid4().hex[:10]
     db.x(
         "insert into albums (id, name, kind, immich_album_id, created, source)"

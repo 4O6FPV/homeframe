@@ -10,11 +10,12 @@ It works on the AI your house already has. With Home Assistant, Homeframe asks H
 - **In the admin.** Household → **Inbox**: drop a photo or a PDF on the page, choose a file, or paste the words of an email or a message.
 - **A photo by its link.** Household → Inbox → **Or add a photo by its link**: paste the link of a photo in Immich, or of a picture on the web. Sharing a single link from the phone app does the same when it points at a photo; a link to a page stays words. Homeframe keeps the link, not a copy. See [Photos by link](#photos-by-link).
 - **On Telegram** (optional, off until you set it up). Send photos, PDFs, links and messages to a Telegram bot of your own. See [Send on Telegram](#send-on-telegram).
+- **On Signal** (optional, off until you set it up). The same, to a number registered in your own signal-cli-rest-api. See [Send on Signal](#send-on-signal).
 - **By email** (optional, off until you set it up). Make a mailbox for the house (a free one is fine), then forward things to it. Under Household → Inbox → **Inbox settings** → **Forward by email**, give its IMAP server, address and password. Homeframe reads its unread mail every few minutes and marks it read. Each email's text becomes one item, and each photo or PDF attached to it one more. Add your family's addresses under **Only from these addresses** so mail from anyone else is ignored.
 
 ## Photos by link
 
-A photo the house can already reach doesn't need uploading. Paste its link under **Or add a photo by its link**, or send the link alone to the Telegram bot, and the inbox keeps the link. The photo is fetched when it's read and when you open it, and isn't saved on the server.
+A photo the house can already reach doesn't need uploading. Paste its link under **Or add a photo by its link**, or send the link alone to the Telegram bot or the Signal number, and the inbox keeps the link. The photo is fetched when it's read and when you open it, and isn't saved on the server.
 
 - **Immich.** Connect Immich first (Connections). Then open the photo in Immich and copy the address from the browser (it ends in `/photos/` and the photo's id), or a shared link to one photo (`/share/…/photos/…`). Homeframe asks Immich for the photo's preview with Immich's API key; a shared link's own key is enough and the API key is not sent. An album's link is refused: share one photo.
 - **A picture on the web.** Any `https://` link to the picture itself (not to a page that shows it).
@@ -44,9 +45,22 @@ Once linked, anything they send to the bot in a private chat lands in the inbox 
 - Homeframe asks Telegram for new messages every few seconds (long polling). Nothing of Homeframe has to be reachable from the internet, and no webhook is set. If another program already reads the bot's messages, the settings say so: give Homeframe a bot of its own.
 - Telegram sees what's sent to the bot: it's their service. The token is kept encrypted on the server and never shown again.
 
-### Signal
+## Send on Signal
 
-Not built. Signal has no bots, and the self-hosted way in, [signal-cli](https://github.com/AsamK/signal-cli) behind a REST wrapper, needs a phone number registered to the server (or the server linked as a device on someone's own account, which would hand it all their messages). It is unofficial and breaks when Signal changes its servers. That's more to set up and keep running than this feature is worth for now; email or Telegram cover the same need.
+Off until you turn it on. Signal has no bots, so this uses [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api), a small server you run yourself with a phone number registered in it. If Home Assistant's Signal Messenger integration already sends you alerts, you have one: Homeframe can use the same one and the same number.
+
+1. Run signal-cli-rest-api on your network and register a number in it (its README has the steps; registering needs a number that can get a text or a call once). Use a number of its own, not someone's personal number: whatever that number receives is read by the server. Any of its modes works (`normal`, `native` or `json-rpc`); `json-rpc` answers fastest.
+2. Household → Inbox → **Inbox settings** → **Send on Signal**: check **Take things sent to a Signal number**, fill in **signal-cli-rest-api address** (with its port, for example port 8080) and **Its number** (with + and the country code), and **Save inbox settings**. **Test Signal** says whether it's reachable and whether the number is registered there.
+3. Link each person who may send, as with Telegram: under **Link someone**, choose them and press **Make a link code**. They send the code to the household's number from their own Signal within 15 minutes. A code works once. Anyone can get a code for themselves under **Account** → **Send on Signal**.
+
+Once linked, a photo, a PDF, a message's words or a link to a photo they send to the number lands in the inbox as theirs, waiting for approval like everything else. Homeframe replies to say it's in the inbox (or why it isn't). Files over 20 MB are refused, and an attachment is deleted from signal-cli-rest-api once Homeframe has it.
+
+- Nobody else can use the number. Someone who isn't linked is told what it is, once an hour at most, and nothing they send is kept. Five wrong codes in an hour and that sender is ignored for the rest of the hour.
+- Group messages are ignored, even in a group the number is in.
+- `/stop` unlinks. An admin can **Unlink** anyone.
+- Homeframe reads the messages from signal-cli-rest-api on your home network. Nothing of Homeframe has to be reachable from the internet.
+- signal-cli-rest-api has no sign-in of its own: keep it on your home network, not on the internet.
+- signal-cli is unofficial. When Signal changes its servers, update the signal-cli-rest-api container.
 
 ## Turn reading on
 
@@ -119,4 +133,6 @@ Someone's own Homeframe app keeps its own inbox and does not get this entry. To 
 - **"That link points at this server or a private network"**: Homeframe fetches photos on your own network only from a service you connected, like Immich. Connect it under Connections, or use a link on the internet.
 - **"That link is not a photo"**: the link opens a page, not the picture. Open the picture by itself and copy that link.
 - **"Telegram refused the bot token"**: paste the token again from BotFather (`/token` there shows it).
+- **"That number isn't registered in signal-cli-rest-api"**: register the number there (or check it's typed with + and the country code). `GET /v1/accounts` on signal-cli-rest-api lists the numbers it has.
+- **"Homeframe can't reach signal-cli-rest-api at that address"**: check the address and port, and that the container is running.
 - **Nothing to add was found in it**: the reader found no dates, tasks or meals. Mark it **Done**, or add what you need yourself.

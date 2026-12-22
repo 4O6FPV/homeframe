@@ -748,3 +748,39 @@ describe('picture routines (#136)', () => {
     expect(items(root).length).toBeGreaterThan(0);
   });
 });
+
+describe('homework a grown-up checks (#136)', () => {
+  /** Robin's homework: both subjects ticked, waiting for a grown-up. */
+  function waiting({ adult = false, checked = false } = {}) {
+    const view = today({ adult });
+    view.people[1].routines = [{ id: 'homework', name: 'Homework', points: 2, window: { start: '15:00', end: '19:00' },
+      kind: 'homework', check: true, waiting: !checked, done: checked,
+      steps: [{ text: 'Math', done: true }, { text: 'Reading', done: true }] }];
+    return view;
+  }
+
+  it('says it waits, and a wall asks for a grown-up’s PIN to check it', async () => {
+    const io = { today: vi.fn(async () => waiting()), check: vi.fn(async () => waiting({ checked: true })) };
+    const { root, say } = await mount(io);
+    expect(root.querySelector('.hd-chores__routine .hd-win__label').textContent).toContain('Waiting for a grown-up to check');
+    chipNamed(root, 'Checked').click();
+    expect(root.querySelector('.hd-chores__pin .hd-win__label').textContent).toContain("Homework for Robin: a grown-up's PIN");
+    for (const d of ['1', '2', '3', '4']) chipNamed(root, d).click();
+    chipNamed(root, 'Checked').click();
+    expect(io.check).toHaveBeenCalledWith('homework', '1234');
+    await flush();
+    expect(root.querySelector('.hd-chores__pin')).toBeNull();
+    expect(say).toHaveBeenLastCalledWith('Homework for Robin is checked');
+    expect(chipNamed(root, 'Checked')).toBeUndefined();
+  });
+
+  it('on a grown-up’s phone the tap is the check, and nothing waits once it is done', async () => {
+    const io = { today: vi.fn(async () => waiting({ adult: true })), check: vi.fn(async () => waiting({ adult: true, checked: true })) };
+    const { root } = await mount(io);
+    chipNamed(root, 'Checked').click();
+    expect(root.querySelector('.hd-chores__pin')).toBeNull();
+    expect(io.check).toHaveBeenCalledWith('homework');
+    await flush();
+    expect(root.querySelector('.hd-chores__routine').classList.contains('is-done')).toBe(true);
+  });
+});

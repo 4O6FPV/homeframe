@@ -33,6 +33,7 @@ import type { FoundScreen, FoundScreens, ScreenWaiting } from '../api';
 import { Button, Chip, Empty, EmptyState, Note, Status, Table } from './ui/ad';
 import { Section } from './Shell';
 import { isolate } from '../../src/core/format.js';
+import { sentence } from '../lib/sentence';
 import { t } from '../../src/core/i18n.js';
 
 export type SetUpFlow = 'tv' | 'tablet' | 'pi' | 'code' | 'kiosk';
@@ -77,7 +78,7 @@ export function WaitingCard({ entry, scanned, onSetUp }: {
     <li className="hda-surface hda-surface--tight flex flex-wrap items-center gap-sm" data-waiting-code="">
       <div className="min-w-0 flex-[1_1_16rem]">
         <strong dir="auto">{title}</strong>
-        {' · '}{t('admin.found.waiting.code')} <code className="hda-id">{entry.code}</code>
+        {' · '}{sentence('admin.found.waiting.code', { code: <code className="hda-id">{entry.code}</code> })}
         <div className="hda-small hda-dim">
           {entry.address}
           {scanned ? ` · ${t('admin.found.waiting.scannedHere')}` : entry.invite ? ` · ${t('admin.found.waiting.scanned')}` : ''}

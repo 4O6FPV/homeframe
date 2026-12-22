@@ -62,6 +62,7 @@ NAMES: tuple[str, ...] = (
     "integrations",
     "intercom",
     "kiosk",
+    "kroger",
     "limits",
     "login",
     "mealie",

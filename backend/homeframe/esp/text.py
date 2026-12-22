@@ -18,17 +18,22 @@ to be named in the config, and each one costs flash. What this module knows:
 
 What LVGL cannot do, and so the screen does not try:
 
-- Its bidi is simpler than Unicode's: a run of digits keeps its order, but
-  Arabic-Indic digits count as Arabic letters and a number written in them
-  would come out backwards. The screen writes Western digits.
-- Its joining has no marks: vowel signs (harakat) and Hebrew points are left
-  out, and there are no ligatures other than lam + alef.
+- Its bidi is simpler than Unicode's: a run of Western digits keeps its
+  order, but Arabic-Indic digits count as Arabic letters and a number written
+  in them would come out backwards. A house that writes them (ar-EG, ar-SA)
+  gets them anyway: `lv_order` writes each number back to front, so LVGL's
+  reversal puts it right. Everything else gets Western digits.
+- Its joining has no marks: vowel signs (harakat), Quranic marks and Hebrew
+  points are stripped before the text reaches the screen (`unmarked`), with
+  their isolated presentation forms, and there are no ligatures other than
+  lam + alef.
 - Scripts that need real shaping (Thai, the Indian scripts, and others) and
   emoji are dropped, as before.
 """
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 
@@ -54,8 +59,19 @@ RTL: Ranges = ARABIC + HEBREW
 #: clock and Western digits in Arabic keep their order. Noto Sans Arabic draws
 #: it with no width.
 LRM = "‎"
+#: Arabic-Indic digits and the Arabic decimal, thousands and percent signs.
+ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩٫٬٪"
 #: Arabic-Indic and Persian digits, and their separators, as Western ones.
 _WESTERN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬٪", "01234567890123456789.,%")
+#: Persian digits only (their 4, 5 and 6 differ from Arabic's): as Western ones.
+_PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
+_TO_ARABIC_DIGITS = str.maketrans("0123456789", ARABIC_DIGITS[:10])
+#: A number in Arabic-Indic digits, with the separators inside it.
+_INDIC_NUMBER = re.compile("[٠-٩](?:[٠-٩]|[.,:/٫٬](?=[٠-٩]))*")
+#: Marks LVGL would draw on their own, as separate glyphs: the isolated and
+#: medial presentation forms of the harakat and shadda, and the presentation
+#: ligatures made only of marks.
+_MARK_FORMS: Ranges = ((0xFE70, 0xFE7F), (0xFC5E, 0xFC63), (0xFCF2, 0xFCF4))
 
 
 def within(ch: str, ranges: Ranges) -> bool:
@@ -162,11 +178,11 @@ def _arabic_alphabet() -> frozenset[str]:
     glyphs = {chr(cp) for row in _AP_TABLE if row[0] < 200 for cp in _forms(row)}
     glyphs |= {chr(cp + i) for cp in _LAM_ALEF.values() for i in (0, 1)}
     glyphs |= {chr(cp) for cp in range(0x0621, 0x064B) if _ap_index(cp) is None}
-    return frozenset(glyphs | set("،؛؟") | {LRM})
+    return frozenset(glyphs | set("،؛؟") | set(ARABIC_DIGITS) | {LRM})
 
 
 #: What a house in Arabic may be sent at any time (an alert's own words): the
-#: whole alphabet as LVGL draws it, about 200 glyphs.
+#: whole alphabet as LVGL draws it and the Arabic-Indic digits, under 200 glyphs.
 ARABIC_ALPHABET = _arabic_alphabet()
 
 
@@ -208,17 +224,50 @@ def drawable(ch: str, scripts: Scripts = NAMES) -> bool:
     return scripts.cjk and within(ch, CJK)
 
 
-def screen_text(text: str, limit: int = 0, scripts: Scripts = NAMES) -> str:
+def unmarked(text: str) -> str:
+    """`text` without the marks LVGL cannot place over a letter: Arabic vowel
+    signs, shadda, sukun, Quranic marks and the dagger alef, Hebrew points and
+    cantillation, as combining marks or as their presentation forms. Letters
+    written with a mark as one code point (Hebrew with a dagesh, U+FB2A...)
+    are taken apart first, so the letter stays and only the mark goes; the
+    Arabic letters with a hamza or madda are letters, not marks, and stay."""
+    out: list[str] = []
+    for ch in text:
+        if 0xFB1D <= ord(ch) <= 0xFB4F:  # Hebrew letters with points, as one glyph
+            ch = unicodedata.normalize("NFD", ch)
+        for part in ch:
+            if unicodedata.category(part) == "Mn" or within(part, _MARK_FORMS):
+                continue
+            out.append(part)
+    return "".join(out)
+
+
+def lv_order(text: str) -> str:
+    """`text` with each number in Arabic-Indic digits written back to front.
+
+    LVGL's bidi (lv_bidi.c, 9.6) counts U+0600-U+06FF as right-to-left letters,
+    digits included, and reverses a right-to-left run letter by letter; only
+    Western digits are kept in order. A number sent back to front comes out
+    the right way round, with its separators (٢١:٣٠, ١٢٫٥). Apply it once, to
+    the text as it is sent: it is its own inverse."""
+    return _INDIC_NUMBER.sub(lambda m: m.group(0)[::-1], text)
+
+
+def screen_text(text: str, limit: int = 0, scripts: Scripts = NAMES, *,
+                indic: bool = False) -> str:
     """`text` as the screen can draw it: one line, the letters its fonts have.
 
     A letter the fonts lack is dropped rather than drawn as a box; "$" goes
     too, because ESPHome reads `$name` in a config as a substitution. Digits
-    become Western ones (LVGL would reverse Arabic-Indic ones), and Arabic
-    vowel signs and Hebrew points go (LVGL places no marks). Returns "" when
-    nothing readable is left (a name in a script LVGL cannot shape, emoji),
-    and the caller says something plainer instead.
+    become Western ones, unless `indic` (an Arabic house that writes
+    Arabic-Indic digits: they stay, in logical order, and the caller sends
+    them through `lv_order`). Arabic vowel signs and Hebrew points go (LVGL
+    places no marks: `unmarked`). Returns "" when nothing readable is left (a
+    name in a script LVGL cannot shape, emoji), and the caller says something
+    plainer instead.
     """
-    raw = " ".join(str(text).translate(_WESTERN_DIGITS).split())
+    digits = _PERSIAN_DIGITS if indic and scripts.arabic else _WESTERN_DIGITS
+    raw = " ".join(unmarked(str(text)).translate(digits).split())
     kept = "".join(ch for ch in raw if ch != "$" and drawable(ch, scripts))
     kept = " ".join(kept.split())
     letters = sum(1 for ch in kept if ch.isalnum())
@@ -260,6 +309,8 @@ class ScreenWords:
     """
 
     locale: str = "en-US"
+    #: The clock in Arabic-Indic digits (an Arabic house that writes them).
+    indic: bool = False
     lights: str = "Lights"
     #: A light, a scene whose name the screen cannot draw: "{number}" is its place.
     light: str = "Light {number}"

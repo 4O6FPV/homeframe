@@ -204,16 +204,24 @@ something only a real board can say.
 What the screen's graphics library (LVGL 9.6 in that ESPHome) cannot do, and
 so the screen does not try:
 
-- **Arabic-Indic digits.** LVGL's bidi takes them for Arabic letters and would
-  print a number backwards, so the screen writes Western digits (21, not ٢١)
-  even where the house writes Arabic-Indic ones. In Arabic the weather says
-  the high and the low in words ("العظمى 75° الصغرى 60°"), because LVGL would
-  put three bare numbers in the wrong order.
+- **Arabic-Indic digits**, drawn but not by LVGL's rules. LVGL's bidi takes
+  them for Arabic letters and would print a number backwards, so Homeframe
+  sends each number back to front and LVGL's reversal puts it right. A house
+  that writes them (Egypt, Saudi Arabia and the other regions where Arabic
+  uses ٠١٢٣, or a language setting with `-u-nu-arab`) gets them in the date,
+  the weather, an alert and the clock (٢:٠٥ م); every config of an Arabic
+  house carries their glyphs. Names, the light and scene numbers and a
+  thermostat's target stay in Western digits (the thermostat's number is
+  written by the screen itself). Persian digits become Western ones. In Arabic
+  the weather says the high and the low in words ("العظمى ٧٥° الصغرى ٦٠°").
 - **Full Arabic shaping.** LVGL swaps each letter for its joined form and
-  makes the lam-alef ligature; it places no vowel marks (harakat), so they are
-  left out, and there are no other ligatures. Persian letters join; letters
-  outside LVGL's table (some Urdu ones) show unjoined.
-- **Hebrew points** are left out for the same reason.
+  makes the lam-alef ligature; it places no vowel marks, so the harakat,
+  shadda, sukun, the dagger alef and the Quranic marks are stripped before
+  the text reaches the screen (their presentation forms too), and the
+  letters under them stay. There are no other ligatures. Persian letters
+  join; letters outside LVGL's table (some Urdu ones) show unjoined.
+- **Hebrew points** and cantillation are stripped the same way; a letter
+  written with its point as one character (שׁ, U+FB2A) keeps its letter.
 - **Chinese, Japanese and Korean as the house's language**: Homeframe has no
   catalog for them yet, so no house or screen can choose them (a language
   needs a catalog, `core/languages.py`), and the date and the weather stay in
@@ -226,7 +234,8 @@ so the screen does not try:
   "Alert" (or "تنبيه"), because only the room's names were known when the
   config was written.
 - **Scripts that need real shaping** (Thai, the Indian scripts and others)
-  and emoji: a name in them becomes "Light 1", "Scene 2".
+  and emoji are not supported: LVGL has no shaper for them, so a name in them
+  becomes "Light 1", "Scene 2".
 
 After a room's names change, download and install the config again: the new
 letters have to be built into the firmware.

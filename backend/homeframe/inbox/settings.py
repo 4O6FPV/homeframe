@@ -20,6 +20,9 @@ read every few minutes, off by default. Its password is a secret too.
 
 **Telegram** (inbox/telegram.py): a bot the household makes itself, off by
 default. Its token is a secret; who may send to it is linked one by one.
+
+**Signal** (inbox/signal_bot.py): the household's own signal-cli-rest-api and
+the number registered in it, off by default; linked like Telegram.
 """
 
 from __future__ import annotations
@@ -80,6 +83,31 @@ class TelegramSettings(BaseModel):
     enabled: bool = False
 
 
+class SignalSettings(BaseModel):
+    """The household's own signal-cli-rest-api (inbox/signal_bot.py), off by default."""
+
+    enabled: bool = False
+    #: Where it listens, like http://signal.local:8080 (no secret: it has no sign-in).
+    url: str = Field(default="", max_length=500)
+    #: The number registered in it, in international form (+15551234567).
+    number: str = Field(default="", max_length=20, pattern=r"^(|\+[1-9][0-9]{6,14})$")
+
+    @field_validator("number", mode="before")
+    @classmethod
+    def _number(cls, value: Any) -> Any:
+        return "".join(ch for ch in value if ch not in " -().") if isinstance(value, str) else value
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if value and not value.startswith(("http://", "https://")):
+            raise ValueError("The address starts with http:// or https://")
+        if value and any(ch.isspace() or ch in "@?#" for ch in value):
+            raise ValueError("The address is like http://signal.local:8080")
+        return value
+
+
 class InboxSettings(BaseModel):
     provider: Literal["off", "ha", "openai"] = "off"
     ha_entity: str = Field(default="", max_length=255, pattern=r"^(|ai_task\.[a-z0-9_]+)$")
@@ -93,6 +121,7 @@ class InboxSettings(BaseModel):
                                   pattern=r"^(|calendar\.[a-z0-9_]+)$")
     email: EmailSettings = Field(default_factory=EmailSettings)
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
+    signal: SignalSettings = Field(default_factory=SignalSettings)
     #: Wall screens offer the waiting proposals, decided with an adult's PIN
     #: (api/inbox_wall.py). Off on every new and upgraded Homeframe.
     wall_approvals: bool = False

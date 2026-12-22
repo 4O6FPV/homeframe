@@ -1015,24 +1015,67 @@ class RemoteFile:
     size: int
 
 
+#: Subfolders an album may read (`subfolders=True`): this many levels below the
+#: folder named, at most this many folders in all.
+SUBFOLDER_LEVELS = 3
+MAX_FOLDERS = 50
+
+
 async def list_pictures(
     server: str, username: str, password: str, folder: str, *,
-    limit: int = 500, transport: httpx.AsyncBaseTransport | None = None,
+    limit: int = 500, subfolders: bool = False,
+    transport: httpx.AsyncBaseTransport | None = None,
 ) -> list[RemoteFile]:
-    """The pictures in one folder of the user's Nextcloud files (not its
-    subfolders: Nextcloud answers one level at a time), by name, at most
-    `limit`. Each is held to the folder: an answer naming a file anywhere
-    else is dropped."""
+    """The pictures in one folder of the user's Nextcloud files, by name, at
+    most `limit`. With `subfolders`, the folders inside it too, up to
+    `SUBFOLDER_LEVELS` deep and `MAX_FOLDERS` folders (Nextcloud answers one
+    level at a time, so each is its own PROPFIND); their pictures sort by
+    their path below the folder. Each answer is held to the folder: a file or
+    folder named anywhere else, or on another host, is dropped and never asked
+    for, so the password stays home. A subfolder that can't be read is skipped."""
     if not valid_folder(folder):
         raise FeedError("Name the Nextcloud folder the photos are in.", code="bad_url")
-    url = files_url(server, username, folder)
+    top = files_url(server, username, folder)
+    top_path = httpx.URL(top).path
+    found: list[tuple[str, RemoteFile]] = []
+    queue: list[tuple[str, int]] = [(top, 0)]
+    seen = {top_path.rstrip("/")}
+    while queue and len(found) < limit:
+        url, level = queue.pop(0)
+        try:
+            files, folders = await _list_folder(url, username, password, transport)
+        except FeedError:
+            if level == 0:
+                raise
+            log.info("nextcloud_subfolder_unread", level=level)
+            continue
+        for item in files:
+            found.append((httpx.URL(item.url).path[len(top_path):].lower(), item))
+        if not subfolders or level >= SUBFOLDER_LEVELS:
+            continue
+        for sub in sorted(folders, key=str.lower):
+            key = httpx.URL(sub).path.rstrip("/")
+            if key in seen or len(seen) >= MAX_FOLDERS:
+                continue
+            seen.add(key)
+            queue.append((sub, level + 1))
+    found.sort(key=lambda item: item[0])
+    return [item for _, item in found[:limit]]
+
+
+async def _list_folder(
+    url: str, username: str, password: str,
+    transport: httpx.AsyncBaseTransport | None,
+) -> tuple[list[RemoteFile], list[str]]:
+    """One folder's own pictures, and the folders directly inside it."""
     status, body = await _dav("PROPFIND", url, username, password, body=_LIST, depth="1",
                               transport=transport)
     if status != 207:
         raise _refused(status) or FeedError(
             f"Nextcloud would not list the folder ({status}).", code="unreachable")
     inside_path = httpx.URL(url).path
-    found: list[RemoteFile] = []
+    files: list[RemoteFile] = []
+    folders: list[str] = []
     for response in _multistatus(body):
         href = (response.findtext(f"{_D}href") or "").strip()
         if not href:
@@ -1042,15 +1085,17 @@ async def list_pictures(
         except FeedError:
             continue  # on another host: never asked for, the password stays home
         path = httpx.URL(target).path
-        # Only the folder's own files: not the folder itself, nothing deeper, nothing outside.
+        # Only what is directly in the folder: not the folder itself, nothing deeper or outside.
         if not path.startswith(inside_path) or "/" in path[len(inside_path):].strip("/") \
                 or path.rstrip("/") == inside_path.rstrip("/"):
             continue
         props = _props(response)
+        name = path.rstrip("/").rsplit("/", 1)[-1]  # httpx gives the path decoded
         kind = props.get(f"{_D}resourcetype")
         if kind is not None and kind.find(f"{_D}collection") is not None:
+            if not name.startswith(".") and valid_folder(name):
+                folders.append(target if target.endswith("/") else target + "/")
             continue
-        name = path.rsplit("/", 1)[-1]  # httpx gives the path decoded
         content_type = (props[f"{_D}getcontenttype"].text or "").split(";")[0].strip().lower() \
             if f"{_D}getcontenttype" in props else ""
         if content_type not in PICTURE_TYPES and not name.lower().endswith(PICTURE_NAMES):
@@ -1061,9 +1106,8 @@ async def list_pictures(
                 if f"{_D}getcontentlength" in props else 0
         except ValueError:
             size = 0
-        found.append(RemoteFile(url=target, name=name, etag=etag, size=size))
-    found.sort(key=lambda item: item.name.lower())
-    return found[:limit]
+        files.append(RemoteFile(url=target, name=name, etag=etag, size=size))
+    return files, folders
 
 
 async def fetch_file(

@@ -61,6 +61,8 @@ class FakeCalDAV:
         self.folders: set[str] = set()
         #: Extra hrefs a files PROPFIND answers with, as a hostile server might.
         self.stray_hrefs: list[str] = []
+        #: Extra folder hrefs a files PROPFIND answers with (another host, a loop).
+        self.stray_folders: list[str] = []
         self.collections: dict[str, FakeCollection] = {}
         self.seen: list[httpx.Request] = []
         self._version = 0
@@ -313,4 +315,6 @@ class FakeCalDAV:
             for href in self.stray_hrefs:
                 responses.append(self._response(href, (
                     "<d:resourcetype/><d:getcontenttype>image/jpeg</d:getcontenttype>")))
+            for href in self.stray_folders:
+                responses.append(self._response(href, folder))
         return self._multistatus(responses)

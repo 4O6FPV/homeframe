@@ -28,7 +28,7 @@
 
 ## Music, films and photos
 - [Music Assistant](music-assistant.md) · [Guest music](guest-music.md) · [Music that follows you](music-follow.md) · [A screen's sound in other rooms](screen-sound-in-rooms.md) · [Sonos](sonos.md) · [Speakers](speakers.md) · [Universal remotes](universal-remotes.md)
-- [Plex and Seasons](plex.md) · [Watch on a wall screen](watch-on-a-wall-screen.md) · [YouTube on wall screens](youtube-on-wall-screens.md) · [Plex rows publisher](plex-rows-publisher.md) · [Overseerr](overseerr.md) · [Immich](immich.md) · [Mealie](mealie.md)
+- [Plex and Seasons](plex.md) · [Watch on a wall screen](watch-on-a-wall-screen.md) · [YouTube on wall screens](youtube-on-wall-screens.md) · [Plex rows publisher](plex-rows-publisher.md) · [Overseerr](overseerr.md) · [Immich](immich.md) · [Mealie](mealie.md) · [Kroger cart](grocery-cart.md)
 
 ## Voice
 - [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md) · [Voice on Kid and Guest tablets](scoped-voice.md) · [Realtime voice and fast conversation](realtime-voice.md) · [Who can do what, one person at a time](who-can-do-what.md)

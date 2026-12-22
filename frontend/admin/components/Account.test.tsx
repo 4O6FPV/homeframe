@@ -36,7 +36,10 @@ vi.mock('../api', () => {
 });
 
 vi.mock('../api/inbox', () => ({
-  inboxApi: { myTelegram: vi.fn(async () => ({ enabled: false, bot: '', linked: false })), myTelegramCode: vi.fn() },
+  inboxApi: {
+    myTelegram: vi.fn(async () => ({ enabled: false, bot: '', linked: false })), myTelegramCode: vi.fn(),
+    mySignal: vi.fn(async () => ({ enabled: false, bot: '', linked: false })), mySignalCode: vi.fn(),
+  },
 }));
 
 import { ApiError, api } from '../api';

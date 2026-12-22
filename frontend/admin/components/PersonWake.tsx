@@ -68,7 +68,7 @@ export function PersonWake({ person, onSaved, onStatus }: {
   return (
     <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-sm text-xs">
-        <span>{t('admin.people.wake.title')}: {summary}</span>
+        <span>{t('admin.people.wake.title', { summary })}</span>
         <Button size="tiny" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
           {kept ? t('admin.people.wake.change') : t('admin.people.wake.setUp')}
         </Button>

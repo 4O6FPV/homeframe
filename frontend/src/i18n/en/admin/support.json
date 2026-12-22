@@ -52,7 +52,7 @@
   "admin.support.ssh.password.title": "One-time password",
   "admin.support.ssh.password.once": "Copy it now. It is shown only this once and is not kept anywhere.",
   "admin.support.ssh.command": "Sign in with",
-  "admin.support.ssh.command.host": "or, by name:",
+  "admin.support.ssh.command.host": "or, by name: {command}",
   "admin.support.ssh.noAddress": "the screen’s address",
   "admin.support.ssh.until": "Turns itself off at {time} ({left} left).",
   "admin.support.ssh.untilOff.on": "Stays on until you turn it off.",

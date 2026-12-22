@@ -15,6 +15,28 @@ would notice adds a line here; the release moves them under a new version.
   coming up, sun, done) instead of sleeping through the night window, so the
   sun is never late. No extra wakes when nothing changes; night sleeps are
   counted right across a clock change.
+- **Homework on the chore chart (#136):** Household → Chores → **Add homework**
+  makes a routine for one child whose steps are the subjects, on the days it's
+  due (school days, after school until 7 PM, unless you change it). With **A
+  grown-up checks it before it counts** on, ticking the last subject leaves it
+  waiting on the chart with a **Checked** button: a grown-up's own phone, or
+  their PIN on a wall, marks it done and adds the points.
+- **Inbox on Signal (#136):** opt-in, off by default. Point Homeframe at your
+  own signal-cli-rest-api (the one Home Assistant's Signal Messenger
+  integration uses) and the number registered in it, and linked people can
+  send photos, PDFs, links and messages to that number. They land in the
+  inbox waiting for approval, like the Telegram bot: one-time link codes from
+  the admin or Account → Send on Signal, private chats only, `/stop` unlinks,
+  20 MB per file. Works with the container's normal, native and json-rpc
+  modes; nothing needs to be reachable from the internet.
+- **Send the shopping list to a Kroger cart (#136):** opt-in, under Settings →
+  Connections → **Kroger cart**, with a free Kroger developer app of your own.
+  Sign in once and choose your store; **Match the shopping list** looks up
+  each item still to buy, you confirm or skip each match (your picks are
+  remembered), and the products go into your Kroger cart for pickup or
+  delivery. You check out in Kroger's app. Built from Kroger's documented API
+  and not yet tried against a real account. Instacart isn't offered: its API
+  is for business partners only.
 - **Connected assistants (#239):** a connected assistant's permissions change
   in place under Settings → API and assistants (no reconnecting), and what is
   taken away stops at once. An assistant that needs more can ask: the request
@@ -31,6 +53,10 @@ would notice adds a line here; the release moves them under a new version.
   already connected for calendars (Pictures → An album from a link → Nextcloud
   folder). Its pictures are read over WebDAV with the account's app password,
   kept screen-sized, and checked again every half hour.
+- **Nextcloud albums can include subfolders (#239):** turn on "Include the
+  folders inside it" and the album also reads folders up to 3 levels down (50
+  folders, 500 pictures at most), sorted by path. Hidden folders are skipped
+  and a folder on another server is never opened.
 - **Larger Paperless-ngx documents (#239):** documents up to 25 MB (the
   household inbox's own limit, up from 8 MB) come in from Paperless-ngx, and
   both ways now stream to and from disk instead of holding the whole file in
@@ -74,6 +100,15 @@ would notice adds a line here; the release moves them under a new version.
   room. Passive only (no connections), off by default, scanning in Android's
   low-power mode and only while Home Assistant listens. New, and not yet seen on
   a real tablet.
+- **Small touchscreens: Arabic-Indic digits and clean marks (#270):** an
+  Arabic house that writes ٠١٢٣ gets them on the ESP32 screen's date,
+  weather, alerts and clock, in the right order. Arabic vowel marks and
+  Hebrew points are stripped before they reach the screen, letters kept.
+  Thai and Indic scripts are still not supported.
+- **Whole sentences for translators (#74):** a few admin sentences said in
+  pieces around a code, an address or a rule are one message now (a new
+  `sentence()` helper puts elements where the translation's placeholders
+  are), and the chores' "by 6:00 PM" and "after 3:00 PM" can be translated.
 
 ## [0.3.7]
 

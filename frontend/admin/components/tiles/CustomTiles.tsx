@@ -18,6 +18,7 @@ import { api, ApiError, type CustomTilesListing, type InspectedTile, type TileVe
 import { Button, Chip, EmptyState, FileButton, Id, Note, Status, type StatusProps } from '../ui/ad';
 import { confirmDialog } from '../ui/confirm';
 import { isolate } from '../../../src/core/format.js';
+import { sentence } from '../../lib/sentence';
 import { formatList, t } from '../../../src/core/i18n.js';
 import { Asks, TileReview } from './TileReview';
 import { revokeReason, shortHash } from './words';
@@ -148,7 +149,7 @@ export function CustomTiles() {
                       {version.revoked ? <Note tone="alert">{t('admin.customTiles.row.revokedNote', { reason: revokeReason(version.revoked) })}</Note> : null}
                       <Asks slots={version.entities} />
                       <p className="m-0 text-sm text-ink-2">
-                        {t('admin.customTiles.review.hash')}: <Id>{shortHash(version.hash)}</Id>
+                        {sentence('admin.customTiles.review.hash', { hash: <Id>{shortHash(version.hash)}</Id> })}
                         {' · '}{t('admin.customTiles.row.size', { kb: Math.max(1, Math.round(version.bytes / 1024)) })}
                         {version.author ? ` · ${t('admin.customTiles.review.by', { author: isolate(version.author) })}` : ''}
                       </p>

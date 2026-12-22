@@ -15,6 +15,7 @@ import {
   api, type AssistantRequest, type ContextRule, type DashboardSummary, type PanelInfo, type RoomInfo, type TemporaryScope,
 } from '../../api';
 import { isolate } from '../../../src/core/format.js';
+import { sentence } from '../../lib/sentence';
 import { t } from '../../../src/core/i18n.js';
 import { StatusLine, useAction } from '../action';
 import { Section } from '../Shell';
@@ -91,10 +92,10 @@ function RuleLines({ request }: { request: AssistantRequest }) {
     ? [{ id: rule.scope.panel_id, name: names.panel }] : []) as unknown as PanelInfo[];
   return (
     <p className="m-0 text-sm">
-      {t('admin.automation.requests.rule', { name: isolate(String(rule.name ?? '')) })}{' '}
-      {t('admin.automation.requests.ruleWhen')} {triggerPhrase(rule)}
-      {', '}{actionPhrase(rule, boards)}{', '}
-      {t('admin.automation.requests.ruleOn', { where: scopePhrase(rule, rooms, panels) })}
+      {sentence('admin.automation.requests.rule', {
+        name: isolate(String(rule.name ?? '')), when: triggerPhrase(rule), action: actionPhrase(rule, boards),
+        where: scopePhrase(rule, rooms, panels),
+      })}
     </p>
   );
 }

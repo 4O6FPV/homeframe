@@ -14,7 +14,7 @@ import { t } from '../../../src/core/i18n.js';
 import { useAction, StatusLine } from '../action';
 import { HelpLink } from '../help/HelpSheet';
 import { Section } from '../Shell';
-import { Button, Field, Input, Segmented, Select, Textarea } from '../ui/ad';
+import { Button, Check, Field, Input, Segmented, Select, Textarea } from '../ui/ad';
 
 type Kind = 'icloud' | 'links' | 'nextcloud';
 
@@ -24,6 +24,7 @@ export function LinkedAlbum({ onDone }: { onDone: () => void }) {
   const [source, setSource] = useState('');
   const [clouds, setClouds] = useState<DavAccountInfo[]>([]);
   const [account, setAccount] = useState('');
+  const [subfolders, setSubfolders] = useState(false);
   const { status, run } = useAction();
   useEffect(() => {
     let live = true;
@@ -37,7 +38,7 @@ export function LinkedAlbum({ onDone }: { onDone: () => void }) {
   }, []);
   const steps = { icloud: 'admin.solo.photos.icloud.steps', links: 'admin.solo.photos.links.steps', nextcloud: 'admin.solo.photos.nextcloud.steps' }[kind];
   const create = () => run(t('admin.solo.saving'), async () => {
-    const sent = kind === 'nextcloud' ? `${account}:${source.trim()}` : source;
+    const sent = kind === 'nextcloud' ? `${account}:${source.trim()}${subfolders ? '\nsubfolders' : ''}` : source;
     await tvHub.createAlbum({ name: name.trim(), kind, source: sent });
     setName('');
     setSource('');
@@ -80,6 +81,8 @@ export function LinkedAlbum({ onDone }: { onDone: () => void }) {
               <Input value={source} maxLength={300} autoComplete="off" spellCheck={false}
                 onChange={(event) => setSource(event.target.value)} />
             </Field>
+            <Check label={t('admin.solo.photos.nextcloud.subfolders')} checked={subfolders}
+              onChange={(event) => setSubfolders(event.target.checked)} />
           </>
         ) : kind === 'icloud' ? (
           <Field label={t('admin.solo.photos.icloud.link')}>

@@ -12,6 +12,8 @@
   GET  /api/inbox-settings/telegram/me           for anyone signed in: whether the house
                                                  has a bot, its name, whether they are linked
   POST /api/inbox-settings/telegram/me/code      a link code for themselves only
+  GET/POST/DELETE /api/inbox-settings/signal/...  the same for Signal (inbox/signal_bot.py),
+                                                 and POST /test-signal
 
 Its own prefix, not under /api/inbox/: there `{id}` routes would take "settings".
 """
@@ -79,6 +81,10 @@ def put_settings(
         from homeframe.inbox.telegram import bot_of
 
         bot_of(ctx).settings_changed(token_changed=body.telegram_token is not None)
+    if chosen.signal != before.signal:
+        from homeframe.inbox import signal_bot
+
+        signal_bot.bot_of(ctx).settings_changed()
     if chosen.wall_approvals != before.wall_approvals:
         # The Features list says what the house uses (features/gates.py).
         from homeframe.features.gates import switch_on_use
@@ -90,7 +96,7 @@ def put_settings(
         detail={"provider": chosen.provider, "was": before.provider,
                 "retention_days": chosen.retention_days, "email": chosen.email.enabled,
                 "wall_approvals": chosen.wall_approvals,
-                "telegram": chosen.telegram.enabled},
+                "telegram": chosen.telegram.enabled, "signal": chosen.signal.enabled},
     )
     return store.to_public()
 
@@ -253,5 +259,99 @@ async def test_telegram(
     ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
 ) -> dict[str, Any]:
     from homeframe.inbox.telegram import check
+
+    return {"ok": True, "message": await check(ctx)}
+
+
+# --- Signal (inbox/signal_bot.py): the same links and codes as Telegram ---------
+
+
+def _signal_on(ctx: AppContext) -> bool:
+    signal = settings_of(ctx).get().signal
+    return signal.enabled and bool(signal.url and signal.number)
+
+
+@router.get("/signal/me")
+def my_signal(
+    ctx: AppContext = Depends(get_context), user: User | None = Depends(current_user)
+) -> dict[str, Any]:
+    """Someone's own Account page: the household's number, and whether they are linked."""
+    from homeframe.inbox.signal_bot import bot_of
+
+    me = _signed_in(user)
+    on = _signal_on(ctx)
+    return {
+        "enabled": on,
+        "bot": settings_of(ctx).get().signal.number if on else "",
+        "linked": on and any(p["user"] == me.id for p in bot_of(ctx).linked()),
+    }
+
+
+@router.post("/signal/me/code")
+def my_signal_code(
+    request: Request, ctx: AppContext = Depends(get_context),
+    user: User | None = Depends(current_user), _csrf: None = Depends(require_csrf),
+) -> dict[str, Any]:
+    from homeframe.inbox.signal_bot import bot_of
+
+    me = _signed_in(user)
+    made = bot_of(ctx).make_code(me.id)
+    ctx.audit.record(actor=f"user:{me.id}", action="inbox.signal_code", target=me.id,
+                     request=request)
+    return made
+
+
+@router.get("/signal")
+def signal_state(
+    ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
+) -> dict[str, Any]:
+    from homeframe.inbox.signal_bot import bot_of
+
+    bot = bot_of(ctx)
+    people = []
+    for user_id in ctx.users.list_ids():
+        user = ctx.users.get(user_id)
+        if user is not None:
+            people.append({"id": user.id, "name": user.name or user.id})
+    return {
+        "bot": settings_of(ctx).get().signal.number,
+        "error": str(bot.state().get("error") or ""),
+        "linked": bot.linked(),
+        "people": sorted(people, key=lambda p: p["name"].casefold()),
+    }
+
+
+@router.post("/signal/code")
+def signal_code(
+    body: CodeBody, request: Request, ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    from homeframe.inbox.signal_bot import bot_of
+
+    made = bot_of(ctx).make_code(body.user)
+    ctx.audit.record(actor=f"user:{admin.id}", action="inbox.signal_code", target=body.user,
+                     request=request)
+    return made
+
+
+@router.delete("/signal/links/{user_id}")
+def signal_unlink(
+    user_id: str, request: Request, ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    from homeframe.inbox.signal_bot import bot_of
+
+    gone = bot_of(ctx).unlink(user_id)
+    if gone:
+        ctx.audit.record(actor=f"user:{admin.id}", action="inbox.signal_unlink",
+                         target=user_id, request=request)
+    return {"ok": gone}
+
+
+@router.post("/test-signal")
+async def test_signal(
+    ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
+) -> dict[str, Any]:
+    from homeframe.inbox.signal_bot import check
 
     return {"ok": True, "message": await check(ctx)}

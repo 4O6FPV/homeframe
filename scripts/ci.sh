@@ -517,8 +517,10 @@ else
   # an admin page, not for every backend edit.
   ADMIN_KEY="$(python3 scripts/ci_reuse.py input-key admin-crawl)"
   CI_ADMIN_CRAWL=0
+  # An uncommitted change is not in the key (it reads HEAD): the same inputs,
+  # the crawl's own code and baseline included (ci_reuse.py STEP_INPUTS).
   if ! passed admin-crawl "$ADMIN_KEY" || { [ "$DIRTY" -eq 1 ] \
-      && grep -qE '^(frontend/admin|frontend/runtime/css|backend/homeframe/(api|auth)|tools/admincrawl)/' <<< "$UNCOMMITTED"; }; then
+      && python3 scripts/ci_reuse.py touches admin-crawl <<< "$UNCOMMITTED" >/dev/null; }; then
     CI_ADMIN_CRAWL=1
     CI_WHY+=("admin crawl: what the admin is made of ($ADMIN_KEY) has not passed it$FULL_NOTE")
   else

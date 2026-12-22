@@ -9,15 +9,17 @@ easiest ways to get its photos onto the screens:
   `ALBUM_REFRESH` seconds.
 - **Picture links** (`kind = "links"`, `source` = one https link per line):
   any pictures already on the web: a public folder, a blog, a NAS share.
-- **A Nextcloud folder** (`kind = "nextcloud"`, `source` = `<account>:<folder>`,
-  #239): the pictures in one folder of a Nextcloud account already connected
-  for calendars (Connections, standalone/caldav.py), read over WebDAV with its
-  app password. Listed with PROPFIND (`caldav.list_pictures`), each picture
-  downloaded with the same guard as every DAV request (the home network
-  allowed, the password never sent to another host). The index keeps only
-  `nextcloud:<account>:<address>`; the password is looked up when a picture
-  is fetched, so changing it in Connections needs nothing here. A picture
-  that changes in Nextcloud has a new ETag, so a new key, and is fetched again.
+- **A Nextcloud folder** (`kind = "nextcloud"`, `source` =
+  `<account>:<folder>`, and a second line `subfolders` to read the folders
+  inside it too, a few levels and folders at most, #239): the pictures in one
+  folder of a Nextcloud account already connected for calendars (Connections,
+  standalone/caldav.py), read over WebDAV with its app password. Listed with
+  PROPFIND (`caldav.list_pictures`), each picture downloaded with the same
+  guard as every DAV request (the home network allowed, the password never sent
+  to another host). The index keeps only `nextcloud:<account>:<address>`; the
+  password is looked up when a picture is fetched, so changing it in
+  Connections needs nothing here. A picture that changes in Nextcloud has a new
+  ETag, so a new key, and is fetched again.
 
 Each picture is downloaded once, checked to be a picture this server can read
 (pictures/library.py `open_picture`), resized to at most `MAX_SIDE` and kept in
@@ -77,10 +79,21 @@ def key_for(where: str) -> str:
     return hashlib.sha256(where.encode()).hexdigest()[:20]
 
 
+#: A nextcloud album's `source` with this as its second line reads the
+#: folders inside its folder too (caldav.SUBFOLDER_LEVELS, MAX_FOLDERS).
+SUBFOLDERS = "subfolders"
+
+
 def nextcloud_source(source: str) -> tuple[str, str]:
     """(account id, folder) from a nextcloud album's `source`."""
-    account, _, folder = (source or "").partition(":")
+    first = (source or "").strip().split("\n", 1)[0]
+    account, _, folder = first.partition(":")
     return account.strip(), folder.strip().strip("/")
+
+
+def nextcloud_subfolders(source: str) -> bool:
+    """Whether a nextcloud album reads the folders inside its folder too."""
+    return SUBFOLDERS in [line.strip() for line in (source or "").splitlines()[1:]]
 
 
 def _nextcloud_account(account_id: str) -> tuple[Any, str] | None:
@@ -102,7 +115,8 @@ async def _nextcloud_found(source: str) -> list[tuple[str, str]]:
         raise ValueError("That Nextcloud account is not connected any more.")
     account, password = found
     files = await caldav.list_pictures(account.server, account.username, password, folder,
-                                       limit=MAX_LINKS, transport=hub._transport)
+                                       limit=MAX_LINKS, subfolders=nextcloud_subfolders(source),
+                                       transport=hub._transport)
     return [(key_for(f"nextcloud:{account_id}:{f.url}:{f.etag}"),
              f"{NEXTCLOUD}{account_id}:{f.url}") for f in files]
 

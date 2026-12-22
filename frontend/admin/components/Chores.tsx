@@ -31,11 +31,13 @@ import { isolate } from '../../src/core/format.js';
 import { formatLocale, t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
-type Editing = { kind: ChoreKind; id: string | null } | null;
+type Editing = { kind: ChoreKind; id: string | null; homework?: boolean } | null;
 type MenuAction = { label: string; onSelect: () => void };
 
 const blankSchedule = { kind: 'daily' as const, days: [], date: null };
 const blankWindow = { start: null, end: null };
+/** New homework (#136): school days, after school into the evening, checked by a grown-up. */
+const homeworkStart = () => ({ name: t('admin.chores.homework.defaultName'), kind: 'homework' as const, check: true, schedule: { kind: 'weekdays' as const, days: [], date: null }, window: { start: '15:00', end: '19:00' } });
 
 const KIND_WORD: Record<ChoreKind, string> = { chores: 'chore', routines: 'routine', rewards: 'reward', unlocks: 'reward switch', pets: 'pet' };
 
@@ -268,7 +270,7 @@ export function Chores() {
     ? setup.chores.find((c) => c.id === editing.id) ?? { id: 'new', name: '', assignee: people.find((p) => p.kid)?.id ?? people[0]?.id ?? '', schedule: blankSchedule, window: blankWindow, points: 1, active: true }
     : null;
   const editingRoutine = editing?.kind === 'routines'
-    ? setup.routines.find((r) => r.id === editing.id) ?? { id: 'new', name: '', person: people.find((p) => p.kid)?.id ?? people[0]?.id ?? '', steps: [], schedule: blankSchedule, window: blankWindow, points: 0, active: true }
+    ? setup.routines.find((r) => r.id === editing.id) ?? { id: 'new', name: '', person: people.find((p) => p.kid)?.id ?? people[0]?.id ?? '', steps: [], schedule: blankSchedule, window: blankWindow, points: 0, active: true, ...(editing.homework ? homeworkStart() : {}) }
     : null;
   const editingReward = editing?.kind === 'rewards'
     ? setup.rewards.find((r) => r.id === editing.id) ?? { id: 'new', name: '', cost: 10, people: [], active: true }
@@ -418,7 +420,10 @@ export function Chores() {
         </Field>
       </Section>
 
-      <Section id="chores-routines" title="Routines" actions={<Button onClick={() => open('routines', null)}>Add a routine</Button>}>
+      <Section id="chores-routines" title="Routines" actions={<>
+        <Button onClick={() => open('routines', null)}>Add a routine</Button>
+        <Button onClick={() => setEditing({ kind: 'routines', id: null, homework: true })}>{t('admin.chores.homework.add')}</Button>
+      </>}>
         {setup.routines.length === 0 ? <EmptyState title="No routines yet" action={<Button variant="primary" onClick={() => open('routines', null)}>Add a routine</Button>}>
             A morning or bedtime checklist is a good first one.
           </EmptyState> : (
@@ -427,7 +432,7 @@ export function Chores() {
             <tbody>
               {setup.routines.map((r: Routine) => (
                 <tr key={r.id}>
-                  <td><span className="hda-table__name" dir="auto">{r.name}</span> {paused(r.active)}</td>
+                  <td><span className="hda-table__name" dir="auto">{r.name}</span> {r.kind === 'homework' ? <Chip tone="idle">{t('admin.chores.homework.tag')}</Chip> : null} {paused(r.active)}</td>
                   <td dir="auto">{nameOf(r.person)}</td>
                   <td>{r.steps.join(' → ')}</td>
                   <td className="hda-num">{r.points}</td>
@@ -437,7 +442,7 @@ export function Chores() {
             </tbody>
           </Table>
         )}
-        {editingRoutine && <RoutineForm key={editing?.id ?? 'new'} initial={editingRoutine} isNew={!editing?.id} {...formProps} onSave={(item) => void save('routines', item, !editing?.id)} />}
+        {editingRoutine && <RoutineForm key={editing?.id ?? (editing?.homework ? 'new-homework' : 'new')} initial={editingRoutine} isNew={!editing?.id} {...formProps} onSave={(item) => void save('routines', item, !editing?.id)} />}
       </Section>
 
       <Section id="chores-rewards" title="Rewards" actions={<Button onClick={() => open('rewards', null)}>Add a reward</Button>}>

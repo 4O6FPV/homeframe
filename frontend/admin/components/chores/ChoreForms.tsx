@@ -230,16 +230,25 @@ export function RoutineForm({ initial, people, isNew, saving, onSave, onCancel }
   );
   const ok = Boolean(draft.name.trim() && draft.person) && steps.length > 0 && steps.length <= 20
     && steps.every((s) => s.length <= 60) && scheduleOk(draft.schedule) && windowOk(draft.window);
+  const homework = draft.kind === 'homework';
   return (
-    <RowForm title={isNew ? 'A new routine' : `Routine · ${initial.name}`} hint="A checklist in order — getting ready, bedtime. Points come once, when the last step is ticked.">
+    <RowForm
+      title={homework ? (isNew ? t('admin.chores.homework.new') : t('admin.chores.homework.edit', { name: initial.name })) : isNew ? 'A new routine' : `Routine · ${initial.name}`}
+      hint={homework ? t('admin.chores.homework.hint') : 'A checklist in order — getting ready, bedtime. Points come once, when the last step is ticked.'}
+    >
       <div className={FIELD_FLOW}>
-        <Field label="Routine"><Input value={draft.name} placeholder="Bedtime" maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
+        <Field label={homework ? t('admin.chores.homework.name') : 'Routine'}><Input value={draft.name} placeholder={homework ? undefined : 'Bedtime'} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
         <PersonSelect label="For" value={draft.person} people={people} onChange={(person) => setDraft({ ...draft, person })} />
         <PointsField label="Points when done" value={draft.points} onChange={(points) => setDraft({ ...draft, points })} />
       </div>
-      <Field label="Steps" hint="One a line, in order. Up to 20.">
-        <Textarea rows={5} value={stepsText} placeholder={'Pajamas\nTeeth\nStory'} onChange={(e) => setStepsText(e.target.value)} />
+      <Field label={homework ? t('admin.chores.homework.subjects') : 'Steps'} hint={homework ? t('admin.chores.homework.subjectsHint') : 'One a line, in order. Up to 20.'}>
+        <Textarea rows={5} value={stepsText} placeholder={homework ? undefined : 'Pajamas\nTeeth\nStory'} onChange={(e) => setStepsText(e.target.value)} />
       </Field>
+      {homework ? (
+        <Field as="div" label={t('admin.chores.homework.checkLabel')} hint={t('admin.chores.homework.checkHint')}>
+          <Check label={t('admin.chores.homework.checkOn')} checked={Boolean(draft.check)} onChange={(e) => setDraft({ ...draft, check: e.target.checked })} />
+        </Field>
+      ) : null}
       {steps.length ? <StepPictures steps={steps} pictures={pictures} onChange={setPictures} /> : null}
       <Field as="div" label={t('admin.chores.routine.oneAtATime')} hint={t('admin.chores.routine.oneAtATimeHint')}>
         <Check label={t('admin.chores.routine.oneAtATimeOn')} checked={Boolean(draft.one_at_a_time)} onChange={(e) => setDraft({ ...draft, one_at_a_time: e.target.checked })} />

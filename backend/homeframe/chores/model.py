@@ -240,8 +240,16 @@ class Chore(BaseModel):
         return value
 
 
+RoutineKind = Literal["routine", "homework"]
+
+
 class Routine(BaseModel):
-    """An ordered checklist for one person: getting ready, going to bed."""
+    """An ordered checklist for one person: getting ready, going to bed.
+
+    Homework (#136) is a routine too: its steps are the subjects, its schedule
+    the days homework is due, its window the afternoon and evening it is done
+    in, and usually `check`: a grown-up looks it over before it counts.
+    """
 
     id: str = Field(pattern=ITEM_ID_PATTERN)
     name: str = Field(min_length=1, max_length=60)
@@ -261,6 +269,12 @@ class Routine(BaseModel):
     # The chart offers the routine one step at a time: a big picture, the
     # step's words and one Done button. Off unless chosen.
     one_at_a_time: bool = False
+    # What the admin and the chart call it; homework's steps are subjects.
+    kind: RoutineKind = "routine"
+    # A grown-up checks it (#136): ticking the last step leaves it waiting, and
+    # it is done (and pays) once an adult says so, on their phone or with their
+    # PIN on a wall. An adult ticking the last step themselves is the check.
+    check: bool = False
 
     @field_validator("steps")
     @classmethod

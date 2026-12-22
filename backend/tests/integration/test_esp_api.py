@@ -202,12 +202,15 @@ def test_an_arabic_house_gets_the_screens_words_in_arabic(admin_client, house) -
     with without_session(admin_client) as device:
         state = device.get(f"/api/esp/device/{added['screen']['id']}/state",
                            headers={"X-Homeframe-Key": added["key"]}).json()
-    # Egypt writes Arabic-Indic digits; the screen gets Western ones, and the
-    # high and the low in words.
-    assert state["weather"].startswith("مطر 11")
-    assert "العظمى 14" in state["weather"] and "الصغرى 6" in state["weather"]
+    # Egypt writes Arabic-Indic digits (#270): the screen gets them, each
+    # number back to front for LVGL's bidi, and the high and the low in words.
+    from homeframe.esp.text import lv_order
+
+    weather = lv_order(state["weather"])
+    assert weather.startswith("مطر ١١")
+    assert "العظمى ١٤" in weather and "الصغرى ٦" in weather
     assert "،" in state["date"]
-    assert not any("\u0660" <= ch <= "\u0669" for ch in state["date"] + state["weather"])
+    assert not any("0" <= ch <= "9" for ch in state["date"] + state["weather"])
 
 
 def test_a_new_key_retires_the_old_one_and_removing_ends_it(admin_client, house) -> None:

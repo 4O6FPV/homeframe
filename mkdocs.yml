@@ -269,6 +269,7 @@ nav:
           - Overseerr: help/overseerr.md
           - Immich: help/immich.md
           - Mealie: help/mealie.md
+          - Kroger cart: help/grocery-cart.md
       - Voice:
           - Voice speakers: help/voice-satellites.md
           - Speech recognition and voice: help/voice-pipeline.md

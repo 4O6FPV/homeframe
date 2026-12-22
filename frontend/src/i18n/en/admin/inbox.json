@@ -126,6 +126,7 @@
   "admin.inbox.addLink": "Add the photo",
   "admin.inbox.linkOn": "a link to {host}",
   "admin.inbox.byTelegram": "by Telegram",
+  "admin.inbox.bySignal": "by Signal",
   "admin.inbox.settings.checking": "Checking…",
   "admin.inbox.telegram.title": "Send on Telegram",
   "admin.inbox.telegram.hint": "Make a bot of your own with Telegram's @BotFather (send it /newbot) and paste the token it gives you. People you link can send photos, PDFs, links and messages to the bot, and they land here, waiting for approval like everything else. Homeframe asks Telegram for new messages, so nothing has to be reachable from the internet.",
@@ -143,5 +144,18 @@
   "admin.inbox.telegram.makeCode": "Make a link code",
   "admin.inbox.telegram.codeFor": "{name}: send /start {code} to {bot} on Telegram within 15 minutes. The code works once.",
   "admin.inbox.telegram.codeForBot": "{name}: send /start {code} to your bot on Telegram within 15 minutes. The code works once.",
-  "admin.inbox.telegram.openLink": "Open the bot with the code filled in"
+  "admin.inbox.telegram.openLink": "Open the bot with the code filled in",
+  "admin.inbox.signal.title": "Send on Signal",
+  "admin.inbox.signal.hint": "Uses a signal-cli-rest-api of your own (the one Home Assistant's Signal Messenger integration talks to) with a number registered in it. People you link can send photos, PDFs, links and messages to that number, and they land here, waiting for approval like everything else. Homeframe reads the messages on your home network, so nothing has to be reachable from the internet.",
+  "admin.inbox.signal.on": "Take things sent to a Signal number",
+  "admin.inbox.signal.url": "signal-cli-rest-api address",
+  "admin.inbox.signal.urlHint": "Where it runs on your network, with its port, starting with http://. Save to link people.",
+  "admin.inbox.signal.number": "Its number",
+  "admin.inbox.signal.numberHint": "The number registered in signal-cli-rest-api, with + and the country code. Use a number of its own, not someone's personal one.",
+  "admin.inbox.signal.test": "Test Signal",
+  "admin.inbox.signal.bot": "People send to {number}.",
+  "admin.inbox.signal.linked": "Linked to the number",
+  "admin.inbox.signal.nobody": "Nobody is linked yet. Only linked people can send to the number.",
+  "admin.inbox.signal.codeFor": "{name}: send {code} to {number} on Signal within 15 minutes. The code works once.",
+  "admin.inbox.signal.openLink": "Open a chat with the number in Signal"
 }

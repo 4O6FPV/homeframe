@@ -8,7 +8,7 @@
  */
 
 import { useServerOrigin } from '../../lib/serverOrigin';
-import { t } from '../../../src/core/i18n.js';
+import { sentence } from '../../lib/sentence';
 
 /** What to type on the screen: `192.0.2.20:8080`, or the whole address when it is https. */
 export function typedAddress(origin: string): string {
@@ -19,7 +19,7 @@ export function ServerAddress() {
   const origin = useServerOrigin();
   return (
     <span data-server-address="">
-      {t('admin.found.thisAddress')} <b dir="ltr" className="hda-id">{typedAddress(origin)}</b>
+      {sentence('admin.found.thisAddress', { address: <b dir="ltr" className="hda-id">{typedAddress(origin)}</b> })}
     </span>
   );
 }

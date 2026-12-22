@@ -1,14 +1,15 @@
 /**
- * Account → Telegram (#136): on someone's own phone (or any browser they are
- * signed in to), a one-time code that links their Telegram to the household's
- * bot, how long it still works, and how to send it. Shown only when the house
- * has the bot on (Inbox settings).
+ * Account → Telegram or Signal (#136): on someone's own phone (or any browser
+ * they are signed in to), a one-time code that links their Telegram (or Signal)
+ * to the household's bot (or number), how long it still works, and how to send
+ * it. Shown only when the house has it on (Inbox settings).
  */
 
 import { useEffect, useState } from 'react';
 
 import { t } from '../../src/core/i18n.js';
-import { inboxApi, type TelegramCode } from '../api/inbox';
+import type { Messenger, TelegramCode } from '../api/inbox';
+import { messenger } from './inbox/TelegramPeople';
 import { Section } from './Shell';
 import { Button, Note, Status } from './ui/ad';
 
@@ -18,15 +19,17 @@ export function timeLeft(expires: number, now = Date.now()): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function AccountTelegram() {
+export function AccountTelegram({ on = 'telegram' }: { on?: Messenger }) {
+  const api = messenger(on);
+  const words = `admin.account.${on}`;
   const [mine, setMine] = useState<{ enabled: boolean; bot: string; linked: boolean } | null>(null);
   const [made, setMade] = useState<TelegramCode | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    inboxApi.myTelegram().then(setMine).catch(() => setMine(null));
-  }, []);
+    api.mine().then(setMine).catch(() => setMine(null));
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!made) return undefined;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -35,11 +38,11 @@ export function AccountTelegram() {
 
   if (!mine?.enabled) return null;
   const expired = made ? made.expires * 1000 <= now : false;
-  const bot = mine.bot ? `@${mine.bot}` : t('admin.account.telegram.yourBot');
+  const bot = on === 'signal' ? mine.bot : mine.bot ? `@${mine.bot}` : t(`${words}.yourBot`);
   const make = async () => {
     setError(null);
     try {
-      setMade(await inboxApi.myTelegramCode());
+      setMade(await api.myCode());
       setNow(Date.now());
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : String(problem));
@@ -47,26 +50,26 @@ export function AccountTelegram() {
   };
 
   return (
-    <Section id="account-telegram" title={t('admin.account.telegram.title')} hint={t('admin.account.telegram.hint', { bot })}>
-      {mine.linked ? <p className="m-0 text-sm">{t('admin.account.telegram.linked', { bot })}</p> : null}
+    <Section id={`account-${on}`} title={t(`${words}.title`)} hint={t(`${words}.hint`, { bot })}>
+      {mine.linked ? <p className="m-0 text-sm">{t(`${words}.linked`, { bot })}</p> : null}
       {made && !expired ? (
         <Note tone="accent">
-          <span className="block text-2xl font-semibold tracking-widest" data-testid="telegram-code">{made.code}</span>
-          <span className="block">{t('admin.account.telegram.send', { code: made.code, bot })}</span>
-          <span className="block text-sm">{t('admin.account.telegram.left', { time: timeLeft(made.expires, now) })}</span>
+          <span className="block text-2xl font-semibold tracking-widest" data-testid={`${on}-code`}>{made.code}</span>
+          <span className="block">{t(`${words}.send`, { code: made.code, bot })}</span>
+          <span className="block text-sm">{t(`${words}.left`, { time: timeLeft(made.expires, now) })}</span>
           {made.link ? (
             <div className="mt-2">
               <a className="hda-btn hda-btn--sm" href={made.link} target="_blank" rel="noopener noreferrer">
-                {t('admin.account.telegram.open')}
+                {t(`${words}.open`)}
               </a>
             </div>
           ) : null}
         </Note>
       ) : null}
-      {made && expired ? <p className="m-0 text-sm text-ink-2">{t('admin.account.telegram.expired')}</p> : null}
+      {made && expired ? <p className="m-0 text-sm text-ink-2">{t(`${words}.expired`)}</p> : null}
       {!made || expired ? (
         <div>
-          <Button onClick={make}>{t(mine.linked ? 'admin.account.telegram.relink' : 'admin.account.telegram.get')}</Button>
+          <Button onClick={make}>{t(`${words}.${mine.linked ? 'relink' : 'get'}`)}</Button>
         </div>
       ) : null}
       {error ? <Status status={{ tone: 'error', message: error }} /> : null}

@@ -24,7 +24,7 @@
   "admin.people.shift.clear": "Remove the rotation",
   "admin.people.shift.saved": "{name}'s shifts are on the family calendar.",
   "admin.people.shift.cleared": "{name} keeps no shift rotation.",
-  "admin.people.wake.title": "OK-to-wake clock",
+  "admin.people.wake.title": "OK-to-wake clock: {summary}",
   "admin.people.wake.none": "none",
   "admin.people.wake.summary": "up at {weekday} on school days, {weekend} on weekends",
   "admin.people.wake.setUp": "Set up",

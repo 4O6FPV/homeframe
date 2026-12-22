@@ -380,6 +380,7 @@ export function Account() {
       <Pin />
       <Language />
       <AccountTelegram />
+      <AccountTelegram on="signal" />
       <SignOut />
     </>
   );

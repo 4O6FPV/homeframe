@@ -6,12 +6,12 @@
   "admin.found.waiting.tv": "Homeframe TV app on {label}",
   "admin.found.waiting.tvBare": "Homeframe TV app",
   "admin.found.waiting.browser": "Browser: {label}",
-  "admin.found.waiting.code": "code",
+  "admin.found.waiting.code": "code {code}",
   "admin.found.waiting.scannedHere": "scanned the code on this page",
   "admin.found.waiting.scanned": "scanned an Add a screen code",
   "admin.found.waiting.setUp": "Set it up",
   "admin.found.waiting.setUpLabel": "Set up {title}",
   "admin.found.waiting.list": "Showing a pairing code",
   "admin.found.setUp": "Set up: {name}",
-  "admin.found.thisAddress": "If a new screen asks for Homeframe's address, type this on it:"
+  "admin.found.thisAddress": "If a new screen asks for Homeframe's address, type this on it: {address}"
 }

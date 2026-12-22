@@ -155,6 +155,15 @@ def input_key(step: str, ref: str = "HEAD", cwd: Path = ROOT, extra: str = "") -
     return hashlib.sha256((extra + "\0" + keep).encode()).hexdigest()[:16]
 
 
+def touches(step: str, files: list[str]) -> list[str]:
+    """The files of a diff that are the step's inputs (by STEP_INPUTS: under one
+    of its paths, not a test or a doc): an uncommitted change to them is not in
+    the input key, which reads HEAD, so ci.sh runs the step for it."""
+    paths, skip = STEP_INPUTS[step]
+    return [f for f in files if f and any(f == p or f.startswith(p.rstrip("/") + "/") for p in paths)
+            and not re.search(skip, f)]
+
+
 def overrides_now(env: dict | None = None) -> dict:
     env = os.environ if env is None else env
     return {k: env[k] for k in COVERAGE_OVERRIDES if env.get(k)}
@@ -477,6 +486,8 @@ def main() -> int:
         cs.add_argument("--state", required=True)
         cs.add_argument("--clock", default="", help="HOMEFRAME_DEMO_NOW, when set")
         cs.add_argument("--max-age-h", type=float, default=float(os.environ.get("CI_REUSE_MAX_AGE_H", MAX_AGE_H)))
+    t = sub.add_parser("touches", help="exit 0 when a path on stdin is one of the step's inputs")
+    t.add_argument("step", choices=sorted(STEP_INPUTS))
     k = sub.add_parser("input-key")
     k.add_argument("step", choices=sorted(STEP_INPUTS))
     k.add_argument("--ref", default="HEAD")
@@ -505,6 +516,11 @@ def main() -> int:
         if got:
             print(*got)
         return 0 if got else 1
+    if args.cmd == "touches":
+        hit = touches(args.step, sys.stdin.read().splitlines())
+        for path in hit:
+            print(path)
+        return 0 if hit else 1
     if args.cmd == "check-publish":
         good, msg = check_publish(Path(args.state), args.ref, cwd)
         print(msg)

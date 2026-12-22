@@ -84,6 +84,8 @@ export const choresIo = {
     postJson(`/api/chores/rewards/${encodeURIComponent(rewardId)}/redeem`, { person, ...(pin ? { pin } : {}) }),
   trade: (person, points, pin = null) =>
     postJson(`/api/chores/wallets/${encodeURIComponent(person)}/trade`, { points, ...(pin ? { pin } : {}) }),
+  check: (routineId, pin = null) =>
+    postJson(`/api/chores/routines/${encodeURIComponent(routineId)}/check`, pin ? { pin } : {}),
   swap: (choreId, person, pin = null) =>
     postJson(`/api/chores/${encodeURIComponent(choreId)}/swap`, { person, ...(pin ? { pin } : {}) }),
 };
@@ -96,13 +98,13 @@ export function tradeWorth(person, points, currency) {
 
 /** "by 6:00 PM", "after 3:00 PM", "3:00–6:00 PM", or nothing. */
 export function windowWords(window = {}) {
-  const t = (hhmm) => {
+  const at = (hhmm) => {
     const [h, m] = hhmm.split(':').map(Number);
     return formatTime(new Date(2000, 0, 1, h, m));
   };
-  if (window.start && window.end) return `${t(window.start)}–${t(window.end)}`;
-  if (window.end) return `by ${t(window.end)}`;
-  if (window.start) return `after ${t(window.start)}`;
+  if (window.start && window.end) return t('chores.window.between', { start: at(window.start), end: at(window.end) });
+  if (window.end) return t('chores.window.by', { time: at(window.end) });
+  if (window.start) return t('chores.window.after', { time: at(window.start) });
   return '';
 }
 
@@ -381,8 +383,16 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       });
       return node;
     });
-    const said = routine.done ? 'All done' : [windowWords(routine.window), routine.points ? `+${routine.points}` : '']
-      .filter(Boolean).join(' · ');
+    const said = routine.done ? 'All done' : routine.waiting ? t('chores.homework.waiting')
+      : [windowWords(routine.window), routine.points ? `+${routine.points}` : ''].filter(Boolean).join(' · ');
+    // Homework a grown-up checks (#136): every subject ticked, then their OK.
+    const check = routine.waiting
+      ? chips([chip(t('chores.homework.check'), (event) => {
+        if (view.adult_here) return void act(event.currentTarget, () => io.check(routine.id), t('chores.notSaved'));
+        asking = { check: routine, person: view.people.find((p) => p.id === chosen), digits: '' };
+        draw();
+      }, { solid: true })])
+      : null;
     // One step at a time (#136): a way in, above the rows, until it is done.
     const at = nextStep(routine);
     const start = routine.one_at_a_time && !routine.done && at >= 0
@@ -391,7 +401,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       : null;
     return el('div', {
       class: ['hd-chores__routine', routine.done ? 'is-done' : null],
-      children: [label(said ? `${isolate(routine.name)} · ${said}` : routine.name), start, el('div', { class: 'hd-chores__list', children: steps })].filter(Boolean),
+      children: [label(said ? `${isolate(routine.name)} · ${said}` : routine.name), start, check, el('div', { class: 'hd-chores__list', children: steps })].filter(Boolean),
     });
   }
 
@@ -682,7 +692,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
   /** On a wall: a grown-up's PIN, typed here, checked by the server. For a
    *  reward, or for points traded for money. */
   function pinPad() {
-    const { reward, trade, swap, person } = asking;
+    const { reward, trade, swap, check, person } = asking;
     const shown = el('div', { class: 'hd-chores__pin-dots', attrs: { 'aria-live': 'polite' }, text: '•'.repeat(asking.digits.length) || ' ' });
     const press = (key) => {
       if (key === 'back') asking.digits = asking.digits.slice(0, -1);
@@ -694,9 +704,15 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       if (pin.length < 4) return say('A PIN is at least four digits');
       const pad = root.querySelector('.hd-chores__pin');
       pad?.classList.add('is-pending');
-      const call = swap ? io.swap(swap.chore.id, swap.to.id, pin)
+      const call = check ? io.check(check.id, pin) : swap ? io.swap(swap.chore.id, swap.to.id, pin)
         : trade ? io.trade(person.id, trade, pin) : io.redeem(reward.id, person.id, pin);
       call.then((next) => {
+        if (check) {
+          asking = null;
+          take(next);
+          if (!gone) say(t('chores.homework.checked', { name: isolate(check.name), person: isolate(person?.name ?? '') }));
+          return undefined;
+        }
         if (swap) return swapped(next, swap, person);
         if (trade) return traded(next, person, trade);
         asking = null;
@@ -705,20 +721,21 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       }, (error) => {
         if (gone) return;
         // A wrong PIN keeps the pad, emptied; anything else closes it.
-        asking = error?.code === 'pin_wrong' ? { reward, trade, swap, person, digits: '' } : null;
+        asking = error?.code === 'pin_wrong' ? { reward, trade, swap, check, person, digits: '' } : null;
         say(error?.message && error.status < 500 ? error.message : 'That did not go through');
         draw();
       });
     };
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'].map((key) => {
       if (key === 'back') return chip(null, () => press('back'), { iconName: 'backspace', label: 'Delete' });
-      if (key === 'ok') return chip(swap ? t('chores.swap.do') : trade ? t('chores.trade.do') : 'Spend', send, { solid: true });
+      if (key === 'ok') return chip(check ? t('chores.homework.do') : swap ? t('chores.swap.do') : trade ? t('chores.trade.do') : 'Spend', send, { solid: true });
       return chip(key, () => press(key));
     });
     return el('div', {
       class: 'hd-chores__pin',
       children: [
-        label(swap ? t('chores.swap.pin', swapWords(swap, person))
+        label(check ? t('chores.homework.pin', { name: isolate(check.name), person: isolate(person?.name ?? '') })
+          : swap ? t('chores.swap.pin', swapWords(swap, person))
           : trade ? t('chores.trade.pin', tradeWords(person, trade)) : `${isolate(reward.name)} for ${isolate(person.name)} — a grown-up's PIN`),
         shown,
         el('div', { class: 'hd-chores__keys', children: keys }),
