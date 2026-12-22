@@ -429,6 +429,8 @@ data class AgentConfig(
     val use: String? = null,
     /** The tablet as a speaker ([app.homeframe.tablet.speaker.SpeakerConfig], #85); null until the server says. */
     val speaker: app.homeframe.tablet.speaker.SpeakerConfig? = null,
+    /** The tablet as a Home Assistant Bluetooth proxy (#241, `bluetooth_proxy.enabled`); off until the server says. */
+    val bluetoothProxy: Boolean = false,
 ) {
     fun merge(o: JsonObject): AgentConfig = copy(
         kioskPath = o.str("kiosk_path")?.takeIf { it.startsWith("/") } ?: kioskPath,
@@ -443,11 +445,12 @@ data class AgentConfig(
         volume = o.obj("volume")?.let { SoundLevels.from(it) } ?: volume,
         use = UsePolicy.parse(o.str("use")) ?: use,
         speaker = o.obj("speaker")?.let { app.homeframe.tablet.speaker.SpeakerConfig.from(it) } ?: speaker,
+        bluetoothProxy = o.obj("bluetooth_proxy")?.let { it.bool("enabled") ?: false } ?: bluetoothProxy,
     )
 
     /** Never the exit PIN or the camera's URL. */
     override fun toString(): String =
-        "AgentConfig(kioskPath=$kioskPath, heartbeatSeconds=$heartbeatSeconds, exitPin=${if (exitPin == null) "none" else "set"}, camera=$camera, display=$display, alarms=$alarms, presence=$presence, voice=$voice, volume=$volume, speaker=${speaker?.enabled})"
+        "AgentConfig(kioskPath=$kioskPath, heartbeatSeconds=$heartbeatSeconds, exitPin=${if (exitPin == null) "none" else "set"}, camera=$camera, display=$display, alarms=$alarms, presence=$presence, voice=$voice, volume=$volume, speaker=${speaker?.enabled}, bluetoothProxy=$bluetoothProxy)"
 }
 
 /** A crash's stack trace, cut to what a heartbeat carries. */
@@ -504,6 +507,8 @@ data class DeviceState(
     val voice: VoiceReport? = null,
     /** The tablet as a speaker, while it is on ([app.homeframe.tablet.speaker.SpeakerReport]). */
     val speaker: app.homeframe.tablet.speaker.SpeakerReport? = null,
+    /** The Bluetooth proxy, while it is on: `scanning`, or why not (voice/BluetoothProxy.kt `BleScanState`). */
+    val bluetoothProxy: String? = null,
     /** Crashes since the app was installed ([CrashLog]). */
     val crashes: Int? = null,
     /** The last crash's stack trace: sent only when [crashes] moved since the last report. */
@@ -551,6 +556,7 @@ data class DeviceState(
         if (presence == null) presencePaused?.let { put("presence_paused", it.take(32)) }
         voice?.let { put("voice", it.toJson()) }
         speaker?.let { put("speaker", it.toJson()) }
+        bluetoothProxy?.let { put("bluetooth_proxy", it.take(32)) }
         crashes?.let { put("crashes", it.coerceAtLeast(0)) }
         lastCrash?.takeIf { it.isNotBlank() }?.let { put("last_crash", CrashText.trim(it)) }
         distribution?.let { put("distribution", it) }

@@ -25,7 +25,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { screenAvApi, type CameraPicture } from '../api/screenAv';
 import type {
-  BatteryCareMode, CameraMode, CameraStream, CameraStreamUpdate, PanelEvent, PanelInfo, TabletDisplay,
+  BatteryCareMode, BluetoothProxyStatus, CameraMode, CameraStream, CameraStreamUpdate, PanelEvent, PanelInfo, TabletDisplay,
   TabletSpeaker, TabletVoice, TabletVolume,
 } from '../api';
 import { confirmDialog } from './ui/confirm';
@@ -417,6 +417,54 @@ export function SpeakerEditor({ panel, ios = false }: { panel: PanelInfo; ios?: 
         >
           {t('admin.speaker.save')}
         </Button>
+        <Status status={status} />
+      </div>
+    </section>
+  );
+}
+
+const BLUETOOTH_STATUS: Record<BluetoothProxyStatus['state'], string> = {
+  waiting: 'admin.bluetoothProxy.status.waiting',
+  scanning: 'admin.bluetoothProxy.status.scanning',
+  no_permission: 'admin.bluetoothProxy.status.noPermission',
+  bluetooth_off: 'admin.bluetoothProxy.status.bluetoothOff',
+  unsupported: 'admin.bluetoothProxy.status.unsupported',
+  failed: 'admin.bluetoothProxy.status.failed',
+};
+
+/**
+ * The tablet as a Home Assistant Bluetooth proxy (backend models/panel.py
+ * `TabletBluetoothProxy`, #241): passive scanning on its ESPHome device, raw
+ * advertisements to Home Assistant as an ESP32 proxy sends them. Off unless turned on here.
+ */
+export function BluetoothProxyEditor({ panel }: { panel: PanelInfo }) {
+  const [enabled, setEnabled] = useState(panel.tablet_bluetooth_proxy?.enabled === true);
+  const { status, run } = useAction();
+  const device = panel.tablet_voice?.name || defaultDeviceName(panel.id);
+  const said = panel.bluetooth_proxy_status;
+  return (
+    <section className="flex flex-col gap-xs" aria-label={t('admin.bluetoothProxy.title')}>
+      <h3 className="m-0 text-sm">{t('admin.bluetoothProxy.title')}</h3>
+      <p className="m-0 text-xs">{t('admin.bluetoothProxy.about', { device })}</p>
+      <p className="m-0 text-xs">{t('admin.bluetoothProxy.beta')}</p>
+      {enabled && panel.tablet_bluetooth_proxy?.enabled && (
+        <p className="m-0 text-xs">
+          <strong>{t(said ? BLUETOOTH_STATUS[said.state] ?? 'admin.bluetoothProxy.status.none' : 'admin.bluetoothProxy.status.none')}</strong>
+        </p>
+      )}
+      <div className="hda-row flex-wrap items-center gap-sm">
+        <Check
+          label={t('admin.bluetoothProxy.use')}
+          checked={enabled}
+          onChange={(event) => {
+            const wanted = event.target.checked;
+            run(t('admin.bluetoothProxy.saving'), async () => {
+              await api.tabletBluetoothProxy(panel.id, { enabled: wanted });
+              setEnabled(wanted);
+              return wanted ? t('admin.bluetoothProxy.on') : t('admin.bluetoothProxy.off');
+            });
+          }}
+        />
         <Status status={status} />
       </div>
     </section>
@@ -1328,6 +1376,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
       {tablet && <DisplayCareEditor panel={panel} />}
       {tablet && <VoiceSatelliteEditor panel={panel} />}
       {ipad && panel.use !== 'personal' && <VoiceSatelliteEditor panel={panel} ios />}
+      {tablet && <BluetoothProxyEditor panel={panel} />}
       {!hideAudio && tablet && <SpeakerEditor panel={panel} />}
       {!hideAudio && ipad && panel.use !== 'personal' && <SpeakerEditor panel={panel} ios />}
       {!hideAudio && tablet && <SoundLevelsEditor panel={panel} />}

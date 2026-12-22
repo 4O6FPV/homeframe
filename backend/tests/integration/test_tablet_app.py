@@ -467,7 +467,8 @@ def test_home_app_and_permissions(admin_client: AdminClient, fake_adb) -> None:
     assert r.json() == {
         "granted": {"write_settings": True, "draw_over_apps": True,
                     "battery_optimisation": True, "adb_keeper": True, "camera": True,
-                    "microphone": True, "notifications": True, "screen_timeout": True,
+                    "microphone": True, "bluetooth": True, "notifications": True,
+                    "screen_timeout": True,
                     "usage_access": True},
         "keeps_authorization": True,
     }
@@ -953,8 +954,9 @@ def test_smart_plug_mode_leaves_the_tablet_s_settings_alone(
     fake_adb.answers = {**SAMSUNG, **fake_adb.answers}
     admin_client.post("/api/panels/android/apk", files={"file": ("x.apk", APK)})
     admin_client.post("/api/panels/hall/android/install", json={"ip": "10.0.0.7", "port": 37123})
-    # (the notifications grant reads the SDK level: not a battery setting)
-    battery = [cmd for cmd in fake_adb.shells() if "POST_NOTIFICATIONS" not in cmd]
+    # (the notifications and Bluetooth grants read the SDK level: not a battery setting)
+    battery = [cmd for cmd in fake_adb.shells()
+               if "POST_NOTIFICATIONS" not in cmd and "BLUETOOTH_SCAN" not in cmd]
     assert not any("protect_battery" in cmd or "getprop" in cmd for cmd in battery)
 
 

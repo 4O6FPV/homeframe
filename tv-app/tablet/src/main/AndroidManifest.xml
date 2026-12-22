@@ -48,6 +48,20 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
+    <!-- The Home Assistant Bluetooth proxy (voice/BluetoothProxy.kt, #241): scans for
+         Bluetooth LE advertisements only while it is on and Home Assistant listens.
+         Android 12 and later: Nearby devices, never used for location (some beacons
+         are then left out of the results). Before 12, scanning needs location; the
+         old Bluetooth permissions are install-time there. Granted over adb at install
+         (pm grant), off unless the server turns the proxy on. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
+
     <!-- The HOME lookup where Android has no home role (Lockdown.isHome): without it,
          package visibility (API 30) hides every other launcher and Homeframe always
          looked like the home app (#87). -->
@@ -62,6 +76,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
 

@@ -3,19 +3,23 @@
  * licensed under the Apache License, Version 2.0 (tv-app/third_party/ava/LICENSE).
  * Modified for Homeframe: no log forwarding to Home Assistant; both state
  * subscriptions start entity updates; messages are logged by type only (never the
- * audio or a URL's query).
+ * audio or a URL's query); the Bluetooth proxy (#241).
  */
 package app.homeframe.tablet.voice
 
+import app.homeframe.esphomeproto.api.BluetoothLERawAdvertisementsResponse
+import app.homeframe.esphomeproto.api.BluetoothProxySubscriptionFlag
 import app.homeframe.esphomeproto.api.DeviceInfoRequest
 import app.homeframe.esphomeproto.api.DeviceInfoResponse
 import app.homeframe.esphomeproto.api.DisconnectRequest
 import app.homeframe.esphomeproto.api.HelloRequest
 import app.homeframe.esphomeproto.api.ListEntitiesRequest
 import app.homeframe.esphomeproto.api.PingRequest
+import app.homeframe.esphomeproto.api.SubscribeBluetoothLEAdvertisementsRequest
 import app.homeframe.esphomeproto.api.SubscribeHomeAssistantStatesRequest
 import app.homeframe.esphomeproto.api.SubscribeStatesRequest
 import app.homeframe.esphomeproto.api.SubscribeVoiceAssistantRequest
+import app.homeframe.esphomeproto.api.UnsubscribeBluetoothLEAdvertisementsRequest
 import app.homeframe.esphomeproto.api.VoiceAssistantAnnounceRequest
 import app.homeframe.esphomeproto.api.VoiceAssistantAudio
 import app.homeframe.esphomeproto.api.VoiceAssistantConfigurationRequest
@@ -63,12 +67,15 @@ class EspHomeDevice(
     private val deviceInfo: DeviceInfoResponse,
     val voiceAssistant: VoiceAssistant,
     entities: Iterable<Entity> = emptyList(),
+    /** The Bluetooth proxy, when it is on: the device info's feature flags say so too. */
+    private val bluetoothProxy: BluetoothProxy? = null,
 ) : AutoCloseable {
     private val entities = entities.toList()
     private val _state = MutableStateFlow<EspHomeState>(Disconnected)
     val state = _state.asStateFlow()
     private val isSubscribedToVoiceAssistant = MutableStateFlow(false)
     private val isSubscribedToEntityState = MutableStateFlow(false)
+    private val isSubscribedToBluetooth = MutableStateFlow(false)
 
     private val scope = CoroutineScope(coroutineContext + Job(coroutineContext.job))
 
@@ -82,6 +89,12 @@ class EspHomeDevice(
             .launchIn(scope)
         isSubscribedToVoiceAssistant
             .flatMapLatest { if (!it) emptyFlow() else voiceAssistant.subscribe() }
+            .onEach { sendMessage(it) }
+            .launchIn(scope)
+        // The scanner runs only while Home Assistant is subscribed (BluetoothProxy).
+        val proxy = bluetoothProxy ?: return
+        isSubscribedToBluetooth
+            .flatMapLatest { if (!it) emptyFlow() else proxy.advertisements() }
             .onEach { sendMessage(it) }
             .launchIn(scope)
     }
@@ -124,6 +137,15 @@ class EspHomeDevice(
 
             is SubscribeVoiceAssistantRequest -> isSubscribedToVoiceAssistant.value = message.subscribe
 
+            // Raw advertisements only: the feature flags offer nothing else, so Home
+            // Assistant always asks for them that way.
+            is SubscribeBluetoothLEAdvertisementsRequest -> if (bluetoothProxy != null) {
+                if ((message.flags and BluetoothProxySubscriptionFlag.RAW_ADVERTISEMENTS) != 0) isSubscribedToBluetooth.value = true
+                else VLog.w("parsed Bluetooth advertisements asked for; only raw ones are sent")
+            }
+
+            is UnsubscribeBluetoothLEAdvertisementsRequest -> isSubscribedToBluetooth.value = false
+
             is VoiceAssistantConfigurationRequest,
             is VoiceAssistantSetConfiguration,
             is VoiceAssistantAnnounceRequest,
@@ -135,7 +157,8 @@ class EspHomeDevice(
     }
 
     private suspend fun sendMessage(message: MessageLite) {
-        if (message !is VoiceAssistantAudio) VLog.d("sending ${message.javaClass.simpleName}")
+        // Neither the audio nor the advertisements: several a second.
+        if (message !is VoiceAssistantAudio && message !is BluetoothLERawAdvertisementsResponse) VLog.d("sending ${message.javaClass.simpleName}")
         server.sendMessage(message)
     }
 
@@ -147,6 +170,7 @@ class EspHomeDevice(
     private suspend fun onDisconnected() {
         isSubscribedToEntityState.value = false
         isSubscribedToVoiceAssistant.value = false
+        isSubscribedToBluetooth.value = false
         _state.value = Disconnected
         voiceAssistant.onDisconnected()
     }

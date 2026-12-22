@@ -1,0 +1,16 @@
+{
+  "admin.bluetoothProxy.title": "Bluetooth proxy",
+  "admin.bluetoothProxy.about": "Home Assistant can use this tablet as a Bluetooth proxy, the way it uses an ESP32 board: what Bluetooth sensors, tags and plant monitors nearby announce reaches Home Assistant, and Bermuda can tell which room they are in. The tablet only listens and never connects to them. Add the tablet under the ESPHome integration as {device} if it is not there yet.",
+  "admin.bluetoothProxy.beta": "New, and not yet tried on a real tablet. Android listens in its low-power mode, so some announcements are missed; most sensors repeat theirs every few seconds.",
+  "admin.bluetoothProxy.use": "Use as a Bluetooth proxy",
+  "admin.bluetoothProxy.saving": "Saving…",
+  "admin.bluetoothProxy.on": "On. The tablet picks it up at once, and Home Assistant sees it when it reconnects, usually within a minute.",
+  "admin.bluetoothProxy.off": "Off. The tablet stops listening for Bluetooth.",
+  "admin.bluetoothProxy.status.none": "Nothing from the tablet yet. It says what its Bluetooth proxy is doing within a minute of being on.",
+  "admin.bluetoothProxy.status.waiting": "Waiting for Home Assistant to ask for Bluetooth. Add the tablet under the ESPHome integration if it is not there yet.",
+  "admin.bluetoothProxy.status.scanning": "Listening for Bluetooth and passing it to Home Assistant.",
+  "admin.bluetoothProxy.status.noPermission": "The tablet is not allowed to scan for Bluetooth yet. Grant the permissions again from the setup steps, or on the tablet allow “Nearby devices” (on Android 11 and older, “Location”) for Homeframe.",
+  "admin.bluetoothProxy.status.bluetoothOff": "Bluetooth is off on the tablet. Turn it on in the tablet’s settings.",
+  "admin.bluetoothProxy.status.unsupported": "This tablet has no Bluetooth Low Energy, so it cannot be a Bluetooth proxy.",
+  "admin.bluetoothProxy.status.failed": "Android stopped the scan. The tablet tries again in about 30 seconds."
+}

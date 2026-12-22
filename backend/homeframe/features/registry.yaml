@@ -399,7 +399,7 @@ dependencies:
     name: Bluetooth proxies
     kind: hardware
     core: false
-    what_it_is: Small ESPHome boards (or Shelly devices) placed around the house that listen for Bluetooth and pass it to Home Assistant.
+    what_it_is: Small ESPHome boards (or Shelly devices, or a Homeframe tablet) placed around the house that listen for Bluetooth and pass it to Home Assistant.
     why_you_might_want_it: Bermuda needs at least one per room to tell rooms apart.
     setup_link: https://esphome.io/components/bluetooth_proxy.html
     help_article: bluetooth-proxies
@@ -1154,10 +1154,11 @@ features:
     maturity: beta
     standalone: full
     maturity_note: >-
-      The app itself runs every day on real tablets. Four newer parts are built
+      The app itself runs every day on real tablets. Five newer parts are built
       and unit-tested but have not yet run on a real tablet: waking when it sees
       a face, the one-pixel shift that guards against burn-in, brightness that
-      follows the room, and the motion sensor read from the front camera. If one of them misbehaves (the screen
+      follows the room, the motion sensor read from the front camera, and the
+      Bluetooth proxy for Home Assistant. If one of them misbehaves (the screen
       not waking, or waking when nobody is there), turn that part off on the
       tablet's page under Screens, and tell us on GitHub which tablet it was.
     summary: An Android tablet becomes a screen that turns off, wakes when you walk up or look at it, and looks after its battery.

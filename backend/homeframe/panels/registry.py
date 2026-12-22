@@ -102,6 +102,7 @@ def listing(ctx: AppContext) -> list[dict]:
             "charge_limit_percent": charge_limit.limit_for(panel),
             **_voice_held(ctx, panel),
             **_speaker_status(ctx, panel),
+            **_bluetooth_proxy_status(ctx, panel),
             **looking_camera.public(ctx, panel),
             # An old iPad on the basic page (panels/basic_face.py, #77); absent otherwise.
             **basic_face.public(ctx, panel),
@@ -140,11 +141,23 @@ def public(ctx: AppContext, panel: Panel) -> dict:
         "charge_limit_percent": charge_limit.limit_for(panel),
         **_voice_held(ctx, panel),
         **_speaker_status(ctx, panel),
+        **_bluetooth_proxy_status(ctx, panel),
         **looking_camera.public(ctx, panel),
         **_watch(ctx, panel),
         **_sound_rooms(ctx, panel),
         **basic_face.public(ctx, panel),
     }
+
+
+def _bluetooth_proxy_status(ctx: AppContext, panel: Panel) -> dict:
+    """`bluetooth_proxy_status`: what a tablet's Bluetooth proxy is doing, as
+    its app last said (panels/android.py `bluetooth_proxy_status`). Absent
+    for other screens."""
+    if panel.platform != "android":
+        return {}
+    from homeframe.panels import android
+
+    return {"bluetooth_proxy_status": android.bluetooth_proxy_status(ctx, panel)}
 
 
 def _speaker_status(ctx: AppContext, panel: Panel) -> dict:

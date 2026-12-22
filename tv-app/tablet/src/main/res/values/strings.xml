@@ -383,6 +383,9 @@
     <string name="access_mic">Microphone</string>
     <string name="access_mic_why">Only when you turn on the voice assistant or the intercom: the tablet listens for the wake word on the tablet itself, then sends what you say to your own Home Assistant. Intercom calls go to your own Homeframe server. Nothing is recorded or sent anywhere else.</string>
     <string name="access_mic_allow">Allow microphone</string>
+    <string name="access_bluetooth">Nearby Bluetooth devices</string>
+    <string name="access_bluetooth_why">Only when you turn on the Bluetooth proxy: the tablet listens for Bluetooth sensors, tags and plant monitors nearby and passes what they announce to your own Home Assistant. It never connects to them, and nothing goes anywhere else.</string>
+    <string name="access_bluetooth_allow">Allow Bluetooth</string>
     <string name="access_notifications">Notifications</string>
     <string name="access_notifications_why">Alarms ring over the lock screen, and Android shows that Homeframe is connected.</string>
     <string name="access_notifications_allow">Allow notifications</string>

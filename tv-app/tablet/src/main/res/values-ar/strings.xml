@@ -384,6 +384,9 @@
     <string name="access_mic">الميكروفون</string>
     <string name="access_mic_why">فقط عند تفعيل المساعد الصوتي أو الاتصال الداخلي: يستمع الجهاز اللوحي لكلمة التنبيه على الجهاز نفسه، ثم يرسل ما تقوله إلى Home Assistant الخاص بك. مكالمات الاتصال الداخلي تذهب إلى خادم Homeframe الخاص بك. لا يُسجَّل شيء ولا يُرسل إلى أي مكان آخر.</string>
     <string name="access_mic_allow">السماح بالميكروفون</string>
+    <string name="access_bluetooth">أجهزة البلوتوث القريبة</string>
+    <string name="access_bluetooth_why">فقط عند تفعيل وكيل البلوتوث: يستمع الجهاز اللوحي إلى مستشعرات البلوتوث والعلامات وأجهزة مراقبة النباتات القريبة، وينقل ما تعلنه إلى Home Assistant الخاص بك. لا يتصل بها أبدًا، ولا يُرسل شيء إلى أي مكان آخر.</string>
+    <string name="access_bluetooth_allow">السماح بالبلوتوث</string>
     <string name="access_notifications">الإشعارات</string>
     <string name="access_notifications_why">ترنّ المنبّهات فوق شاشة القفل، ويُظهر Android أن Homeframe متصل.</string>
     <string name="access_notifications_allow">السماح بالإشعارات</string>

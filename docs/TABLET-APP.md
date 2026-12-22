@@ -1202,6 +1202,57 @@ room (`players.room`), and the card follows the tablet first.
 | DLNA renderer (UPnP AV) | Many controllers know it, Music Assistant included | SSDP and a SOAP server on the tablet, no sync, a second media player for the same tablet | No: the two above cover its uses |
 | AirPlay receiver on the tablet | iPhones and Macs could play to the tablet directly | AirPlay 1 needs RTSP, RTP, ALAC and its own timing on the tablet; AirPlay 2 receivers exist only as native daemons (Shairport Sync), not for Android apps | Not on the tablet: Music Assistant's AirPlay Receiver plugin (alpha, built on Shairport Sync) takes AirPlay from an iPhone and plays it on any of its players, this tablet included, in sync |
 
+## The tablet as a Bluetooth proxy (#241)
+
+Home Assistant can take the tablet as one more Bluetooth adapter, the way it
+takes an ESP32 flashed as an ESPHome Bluetooth proxy: what sensors, tags, plant
+monitors and phones nearby advertise reaches Home Assistant, and Bermuda can
+place them in the tablet's room ([help](help/bluetooth-proxies.md)). Passive
+only: the tablet never connects to a device. Off until the admin turns it on.
+**Not yet seen on a real tablet**: built and unit-tested, and checked against
+aioesphomeapi (Home Assistant's own ESPHome client) with a fake scanner.
+
+- **The setting** (per tablet, `tablet_bluetooth_proxy`): `enabled` (default
+  off). Edited on the screen's console under **Bluetooth proxy** (`PUT
+  /api/panels/{id}/android/bluetooth-proxy`) and served in the agent config as
+  `bluetooth_proxy: {enabled}`. A change sends `agent_config`.
+- **On the wire** (`voice/BluetoothProxy.kt`, `voice/EspHomeDevice.kt`): the
+  ESPHome device the voice satellite is (port 6053) says
+  `bluetooth_proxy_feature_flags` 33 in its `DeviceInfoResponse`: passive scan
+  (1) and raw advertisements (32), with `bluetooth_mac_address` its own MAC. On
+  its own, with voice and the speaker off, the device runs for the proxy alone,
+  with no entities. Home Assistant answers with
+  `SubscribeBluetoothLEAdvertisementsRequest` (flags 1, raw), and the tablet sends
+  `BluetoothLERawAdvertisementsResponse` batches: up to 16 advertisements, at
+  most 100 ms apart, each its address as a uint64, RSSI, address type (random
+  where Android 15 and later says so, else public) and the advertising data
+  without Android's zero padding (62 bytes at most). Parsed advertisements
+  (flags 0, from very old clients) are not sent. No GATT connections, pairing or
+  scanner modes (feature bits 2, 4, 8, 16 and 64 stay clear).
+- **Scanning** (`voice/AndroidBleScanner.kt`) runs only while Home Assistant is
+  connected and subscribed: unsubscribed, disconnected or off, the scan stops.
+  `SCAN_MODE_LOW_POWER`, no filters, no report delay (the app batches). A scan
+  that cannot start (no permission, Bluetooth off) or that Android stops is tried
+  again every 30 s; a tablet without Bluetooth LE stops trying. While it is on,
+  the report carries `bluetooth_proxy`: `waiting` (Home Assistant has not asked),
+  `scanning`, `no_permission`, `bluetooth_off`, `unsupported` or `failed`, and the
+  console says it in words (`bluetooth_proxy_status`).
+- **Permissions**: Android 12 and later, `BLUETOOTH_SCAN` ("Nearby devices"),
+  declared `neverForLocation`, so Android leaves some beacon advertisements out
+  of the results. Android 9 to 11 (the app's minimum is 28) need
+  `ACCESS_FINE_LOCATION` to scan instead, and Location turned on in the tablet's
+  settings. The install grants the right one over ADB (`bluetooth` in the
+  permissions step); the setup screen's "Nearby Bluetooth devices" asks for it
+  on a tablet set up by hand or from Google Play.
+- **Limits**: Android pauses scans without filters while the screen is off
+  (since 8.1); Homeframe's "screen off" without device owner is a black window
+  with the backlight on, which keeps scanning, but a tablet whose screen really
+  turns off hears nothing until it wakes. Low power mode listens in short
+  windows, so it hears fewer advertisements than an ESP32 does. On Android 10
+  and 11, scanning on the location permission may only deliver results while
+  the app is in front (the kiosk normally is): the app asks for no background
+  location.
+
 ## Sound levels
 
 Each tablet has a level, 0..100, for each kind of sound, saved on its panel

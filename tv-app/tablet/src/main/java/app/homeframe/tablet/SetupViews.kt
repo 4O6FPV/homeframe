@@ -24,6 +24,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.homeframe.tablet.voice.AndroidBleScanner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -301,6 +302,11 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
         add(Item(a.getString(R.string.access_mic), a.getString(R.string.access_mic_why),
             a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, a.getString(R.string.access_mic_allow)) {
             a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST)
+        })
+        // The Bluetooth proxy (#241): Nearby devices from Android 12, location before it.
+        if (a.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) add(Item(a.getString(R.string.access_bluetooth),
+            a.getString(R.string.access_bluetooth_why), AndroidBleScanner.permitted(a), a.getString(R.string.access_bluetooth_allow)) {
+            a.requestPermissions(arrayOf(AndroidBleScanner.PERMISSION), REQUEST)
         })
         if (Build.VERSION.SDK_INT >= 33) add(Item(a.getString(R.string.access_notifications), a.getString(R.string.access_notifications_why),
             a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, a.getString(R.string.access_notifications_allow)) {

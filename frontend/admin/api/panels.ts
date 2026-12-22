@@ -418,6 +418,9 @@ export const tabletApi = {
    */
   tabletSpeaker: (id: string, body: Partial<TabletSpeaker>) =>
     request<TabletSpeaker & { player_name?: string }>('PUT', `${panelPath(id)}/speaker`, body),
+  /** The tablet as a Home Assistant Bluetooth proxy (#241): passive scanning on its ESPHome device. */
+  tabletBluetoothProxy: (id: string, body: Partial<TabletBluetoothProxy>) =>
+    request<TabletBluetoothProxy>('PUT', `${panelPath(id)}/bluetooth-proxy`, body),
   /**
    * Each kind of sound's level: what is saved, else what the tablet reports (`levels`),
    * and its media stream as last reported (`percent`).
@@ -756,6 +759,17 @@ export interface SpeakerStatus {
   at: string;
 }
 
+/** A tablet as a Bluetooth proxy (backend models/panel.py `TabletBluetoothProxy`, #241). */
+export interface TabletBluetoothProxy {
+  enabled: boolean;
+}
+
+/** What a tablet's Bluetooth proxy is doing (backend panels/android.py `bluetooth_proxy_status`). */
+export interface BluetoothProxyStatus {
+  state: 'waiting' | 'scanning' | 'no_permission' | 'bluetooth_off' | 'unsupported' | 'failed';
+  at: string;
+}
+
 export interface TabletSpeaker {
   enabled: boolean;
   /** Music Assistant's Sendspin server (`ws://host:8927/sendspin`); null is Music Assistant's own host. */
@@ -1040,6 +1054,10 @@ export interface PanelInfo {
   tablet_speaker?: TabletSpeaker;
   /** What that speaker is doing, as the app last said; null when it is off or has not said yet (#112). */
   speaker_status?: SpeakerStatus | null;
+  /** The tablet as a Bluetooth proxy (#241); absent from an older server. */
+  tablet_bluetooth_proxy?: TabletBluetoothProxy;
+  /** What its scanner is doing, as the app last said; null when it is off or has not said yet. */
+  bluetooth_proxy_status?: BluetoothProxyStatus | null;
   /** The Kid or Guest profile keeping this tablet's voice assistant off (docs/PERMISSIONS.md). */
   voice_held_by?: 'kid' | 'guest';
   /** Why: the profile's voice is off, the guest's stay ended, or Home Assistant has not routed it yet (#68). */

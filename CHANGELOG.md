@@ -67,6 +67,13 @@ would notice adds a line here; the release moves them under a new version.
   recognized. A wall screen chimes when it keeps listening for a follow-up,
   and the Kid and Guest assistant keeps listening after its own questions.
   `tools/voice-compare.py` times each provider on the same made-up requests.
+- **A tablet as a Bluetooth proxy (#241):** turn on **Bluetooth proxy** on an
+  Android tablet's page under Screens and Home Assistant gets it as one more
+  Bluetooth adapter through the ESPHome integration, as with an ESP32 proxy:
+  sensors, tags and phones nearby, and Bermuda room presence in the tablet's
+  room. Passive only (no connections), off by default, scanning in Android's
+  low-power mode and only while Home Assistant listens. New, and not yet seen on
+  a real tablet.
 
 ## [0.3.7]
 

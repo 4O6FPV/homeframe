@@ -748,6 +748,24 @@ class TabletSpeaker(BaseModel):
 # --- end Tablet as a speaker ---
 
 
+# --- Tablet as a Bluetooth proxy (docs/help/bluetooth-proxies.md, #241) ---
+class TabletBluetoothProxy(BaseModel):
+    """The tablet as a Home Assistant Bluetooth proxy, per tablet: the
+    ESPHome device the voice satellite is also offers passive Bluetooth
+    scanning, and Home Assistant takes it as one more Bluetooth adapter
+    (room presence with Bermuda, sensors, plant monitors).
+
+    Served to the app as `bluetooth_proxy` in its agent config
+    (api/agent.py), edited on the screen's console (`PUT
+    /api/panels/{id}/android/bluetooth-proxy`). Off by default: on, the
+    tablet scans only while Home Assistant is connected and asks for
+    advertisements, in Android's low power mode.
+    """
+
+    enabled: bool = False
+# --- end Tablet as a Bluetooth proxy ---
+
+
 # --- Tablet sound levels (docs/TABLET-APP.md) ---
 class TabletVolume(BaseModel):
     """How loud each kind of sound is on this tablet, 0..100 each; None is not
@@ -1380,6 +1398,8 @@ class Panel(BaseModel):
     av: ScreenAv = Field(default_factory=ScreenAv)
     # --- Tablet as a speaker: Music Assistant (Sendspin), a media player ---
     tablet_speaker: TabletSpeaker = Field(default_factory=TabletSpeaker)
+    # --- Tablet as a Bluetooth proxy (#241) ---
+    tablet_bluetooth_proxy: TabletBluetoothProxy = Field(default_factory=TabletBluetoothProxy)
     # --- Tablet sound levels: replies, announcements, calls, alarms ---
     tablet_volume: TabletVolume = Field(default_factory=TabletVolume)
     # MQTT topic prefix the Pi's screen agent publishes under (FR-P-1).
@@ -1642,6 +1662,12 @@ class Panel(BaseModel):
                 self.tablet_speaker.model_dump(mode="json")
                 if hasattr(self.tablet_speaker, "model_dump")
                 else dict(self.tablet_speaker)
+            ),
+            # --- Tablet as a Bluetooth proxy ---
+            "tablet_bluetooth_proxy": (
+                self.tablet_bluetooth_proxy.model_dump(mode="json")
+                if hasattr(self.tablet_bluetooth_proxy, "model_dump")
+                else dict(self.tablet_bluetooth_proxy)
             ),
             # --- Tablet sound levels ---
             "tablet_volume": (

@@ -45,7 +45,8 @@ import kotlin.random.Random
  * built from Ava's satellite (third_party/ava). Off unless the server's `voice`
  * says on, or its `speaker` does (#85): then the device runs for its media player
  * alone, with no voice assistant and no microphone, so Home Assistant can play
- * announcements, chimes and links on the tablet. The agent service drives it
+ * announcements, chimes and links on the tablet. Or for the Bluetooth proxy alone
+ * (#241, the served `bluetooth_proxy`), with neither. The agent service drives it
  * ([follow], [micAllowed]); all of it runs on the main thread except the
  * microphone loop.
  *
@@ -92,8 +93,10 @@ object VoiceSatellite {
      * What the ESPHome device is for: the voice satellite (its media player too), or the
      * media player alone, for a tablet used as a speaker with its voice off (#85).
      */
-    private enum class Mode { VOICE, MEDIA }
+    private enum class Mode { VOICE, MEDIA, PROXY }
     private var runningMode: Mode? = null
+    private var runningProxy = false
+    private var proxy: BluetoothProxy? = null
 
     /** Whether the microphone should be open now (on, not muted, allowed to record). */
     fun wantsMic(ctx: Context): Boolean = running && runningMode == Mode.VOICE && !micMuted.value && permitted(ctx)
@@ -112,12 +115,12 @@ object VoiceSatellite {
      * (the served `speaker`), so the device runs for its media player even with the
      * voice off.
      */
-    fun follow(ctx: Context, cfg: VoiceConfig, speaker: Boolean = false) {
+    fun follow(ctx: Context, cfg: VoiceConfig, speaker: Boolean = false, bluetoothProxy: Boolean = false) {
         app = ctx.applicationContext
         pageScope = cfg.scoped
         // Read by the detector on every window: a change applies to the next one (#275).
         WakeSensitivity.level = cfg.sensitivity
-        scope.launch { apply(ctx.applicationContext, cfg, speaker) }
+        scope.launch { apply(ctx.applicationContext, cfg, speaker, bluetoothProxy) }
     }
 
     fun stop() { scope.launch { shutdown() } }
@@ -125,16 +128,17 @@ object VoiceSatellite {
     /** The served levels changed (MediaVolume.follow): a playing announcement takes its new gain. */
     fun levelsChanged() { scope.launch { output?.levelsChanged() } }
 
-    private suspend fun apply(ctx: Context, cfg: VoiceConfig, speaker: Boolean) {
+    private suspend fun apply(ctx: Context, cfg: VoiceConfig, speaker: Boolean, bluetoothProxy: Boolean) {
         val mode = when {
             cfg.enabled -> Mode.VOICE
             speaker -> Mode.MEDIA
+            bluetoothProxy -> Mode.PROXY
             else -> { shutdown(); return }
         }
         val name = cfg.deviceName ?: VoiceConfig.defaultName(Prefs.panelId)
         // Home Assistant reads what a device offers when it connects: a new mode is a new start.
-        if (device != null && (name != runningName || mode != runningMode)) shutdown()
-        if (device == null) start(ctx, name, mode)
+        if (device != null && (name != runningName || mode != runningMode || bluetoothProxy != runningProxy)) shutdown()
+        if (device == null) start(ctx, name, mode, bluetoothProxy)
         if (mode != Mode.VOICE) return
         // The server's wake words, unless Home Assistant chose since the server last did.
         val words = activeWakeWords ?: return
@@ -150,8 +154,10 @@ object VoiceSatellite {
     private fun wakeWords(ctx: Context) = wakeProvider ?: AssetWakeWordProvider(ctx.assets, AssetWakeWordProvider.WAKE_WORDS).also { wakeProvider = it }
     private fun stopWords(ctx: Context) = stopProvider ?: AssetWakeWordProvider(ctx.assets, AssetWakeWordProvider.STOP_WORDS).also { stopProvider = it }
 
-    private fun start(ctx: Context, name: String, mode: Mode) {
+    private fun start(ctx: Context, name: String, mode: Mode, bluetoothProxy: Boolean) {
         val voice = mode == Mode.VOICE
+        val bt = if (bluetoothProxy) BluetoothProxy(AndroidBleScanner(ctx)) else null
+        proxy = bt
         val mac = Prefs.voiceMac.ifEmpty { randomMac().also { Prefs.voiceMac = it } }
         val am = ctx.getSystemService(AudioManager::class.java)
         readStream(am)
@@ -207,9 +213,17 @@ object VoiceSatellite {
                     VoiceAssistantFeature.TIMERS.flag or
                     VoiceAssistantFeature.ANNOUNCE.flag or
                     VoiceAssistantFeature.START_CONVERSATION.flag
+                // Passive scanning, raw advertisements: Home Assistant adds the tablet as a
+                // Bluetooth adapter; the scanner's address is the device's own (no real
+                // adapter address is readable on Android).
+                if (bt != null) {
+                    bluetoothProxyFeatureFlags = BluetoothProxyCodec.FEATURES
+                    bluetoothMacAddress = mac
+                }
             },
             voiceAssistant = assistant,
-            entities = listOf(
+            bluetoothProxy = bt,
+            entities = if (mode == Mode.PROXY) emptyList() else listOf(
                 MediaPlayerEntity(
                     key = 0, name = "Media Player", objectId = "media_player", mediaPlayer = output,
                     getVolumeState = volume, setVolume = { setVolume(am, it) },
@@ -226,6 +240,7 @@ object VoiceSatellite {
         device = d
         runningName = name
         runningMode = mode
+        runningProxy = bluetoothProxy
         d.start()
         deviceJob = scope.launch {
             launch { d.state.collect { connected = it == Connected } }
@@ -247,13 +262,14 @@ object VoiceSatellite {
         }
         nsd = EspHomeNsd(name, DEFAULT_SERVER_PORT, mac, friendly).also { it.register(ctx) }
         holdLocks(ctx, true)
-        VLog.i("${if (voice) "voice satellite" else "media player"} $name on :$DEFAULT_SERVER_PORT")
+        val what = when (mode) { Mode.VOICE -> "voice satellite"; Mode.MEDIA -> "media player"; Mode.PROXY -> "Bluetooth proxy" }
+        VLog.i("$what $name on :$DEFAULT_SERVER_PORT${if (bt != null && mode != Mode.PROXY) " with the Bluetooth proxy" else ""}")
         onMicChange?.invoke()
     }
 
     private fun shutdown() {
         val d = device ?: return
-        VLog.i(if (runningMode == Mode.VOICE) "voice satellite off" else "media player off")
+        VLog.i(when (runningMode) { Mode.VOICE -> "voice satellite off"; Mode.PROXY -> "Bluetooth proxy off"; else -> "media player off" })
         deviceJob?.cancel()
         deviceJob = null
         d.close()
@@ -261,6 +277,8 @@ object VoiceSatellite {
         output = null
         runningName = null
         runningMode = null
+        runningProxy = false
+        proxy = null
         SpeakerFocus.hold(SpeakerFocus.Hold.VOICE, false)
         SpeakerFocus.hold(SpeakerFocus.Hold.MEDIA, false)
         activeWakeWords = null
@@ -382,6 +400,9 @@ object VoiceSatellite {
         }
         return VoiceReport(state = pageState, connected = connected, muted = micMuted.value, mediaVolume = mediaVolume, error = error)
     }
+
+    /** What the report says of the Bluetooth proxy (`bluetooth_proxy`); null while it is off. */
+    fun bluetoothReport(): String? = proxy?.state?.value?.wire
 
     /** A locally administered unicast MAC: Home Assistant's id for this satellite, kept for good. */
     private fun randomMac(): String {

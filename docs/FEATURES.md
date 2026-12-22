@@ -64,7 +64,7 @@ Everything Homeframe can use, where it lives, and how Homeframe reaches it.
 | Robot vacuums | Home Assistant `vacuum` | Vacuum tile | — |
 | Energy dashboard | Home Assistant energy preferences | Energy tile | — |
 | Bermuda | Home Assistant area sensors | Room presence | — |
-| Bluetooth proxies (ESPHome, Shelly) | Through Bermuda | Room presence | — |
+| Bluetooth proxies (ESPHome, Shelly, a Homeframe tablet) | Through Bermuda | Room presence | The tablet: passive only, not yet seen on a real tablet |
 | mmWave presence (Everything Presence, FP2, LD2410/2450) | Home Assistant binary sensors | Occupancy, sleep, presence rules | — |
 | Bed sensors, sleep-duration sensors | Home Assistant sensors | Sleep, night mode, brief | — |
 | Voice speakers (`assist_satellite`) | Home Assistant `assist_satellite.ask_question` / `announce` | Voice search, intercom messages | — |
@@ -278,7 +278,7 @@ An Android tablet becomes a screen that turns off, wakes when you walk up or loo
 
 - **Tier:** Recommended · **Shows on:** tablet
 - **Without Home Assistant:** Works fully
-- **Beta:** The app itself runs every day on real tablets. Four newer parts are built and unit-tested but have not yet run on a real tablet: waking when it sees a face, the one-pixel shift that guards against burn-in, brightness that follows the room, and the motion sensor read from the front camera. If one of them misbehaves (the screen not waking, or waking when nobody is there), turn that part off on the tablet's page under Screens, and tell us on GitHub which tablet it was.
+- **Beta:** The app itself runs every day on real tablets. Five newer parts are built and unit-tested but have not yet run on a real tablet: waking when it sees a face, the one-pixel shift that guards against burn-in, brightness that follows the room, the motion sensor read from the front camera, and the Bluetooth proxy for Home Assistant. If one of them misbehaves (the screen not waking, or waking when nobody is there), turn that part off on the tablet's page under Screens, and tell us on GitHub which tablet it was.
 - **Turn it on:** Screens → Add a screen → Android tablet
 - **Needs:**
   - An Android tablet (Android 9 or later) (`android_tablet`). Missing: Older tablets and iPads can open Homeframe in a browser, without screen-off or wake.
@@ -1104,7 +1104,7 @@ Home Assistant, screens and TVs find Homeframe by itself, and keep finding it af
 | A car integration (`car_integration`) | ha_integration | Your car's Home Assistant integration, such as Tesla Fleet, Teslemetry, Kia/Hyundai, BMW or Volvo. | `car` | [car](help/car.md) |
 | A travel-time sensor (`travel_time`) | ha_integration | A sensor in Home Assistant that knows how long a drive takes, from Waze Travel Time or Google Maps Travel Time. | `commute`, `morning_brief` | [travel-time](help/travel-time.md) |
 | Bermuda (Bluetooth room presence) (`bermuda`) | ha_integration | A Home Assistant integration that works out which room a phone or watch is in from its Bluetooth signal. | `morning_brief`, `room_presence` | [bermuda](help/bermuda.md) |
-| Bluetooth proxies (`ble_proxies`) | hardware | Small ESPHome boards (or Shelly devices) placed around the house that listen for Bluetooth and pass it to Home Assistant. | `room_presence` | [bluetooth-proxies](help/bluetooth-proxies.md) |
+| Bluetooth proxies (`ble_proxies`) | hardware | Small ESPHome boards (or Shelly devices, or a Homeframe tablet) placed around the house that listen for Bluetooth and pass it to Home Assistant. | `room_presence` | [bluetooth-proxies](help/bluetooth-proxies.md) |
 | Room presence sensors (mmWave) (`mmwave`) | sensor_role | A radar sensor that notices people even when they sit still, such as Everything Presence One or Lite, Aqara FP2 or an LD2410 board. | `camera_popups`, `room_presence`, `rules`, `sleep_detection` | [occupancy-sensors](help/occupancy-sensors.md) |
 | A bed or sleep sensor (`bed_sensor`) | sensor_role | A sensor that knows when someone is in bed, such as a bed pressure strip, a sleep tracker's in-bed sensor, or a radar above the bed. | `intercom`, `night_mode`, `room_presence`, `sleep_detection` | [sleep-sensors](help/sleep-sensors.md) |
 | A sleep-duration sensor (`sleep_duration_sensor`) | sensor_role | A sensor that reports how long someone slept, for example from a phone or watch app through Home Assistant. | `morning_brief` | [sleep-sensors](help/sleep-sensors.md) |

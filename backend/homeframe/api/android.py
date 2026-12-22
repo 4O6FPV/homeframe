@@ -19,6 +19,7 @@ are the setup guide's steps and the console's buttons, over ADB:
     PUT  /api/panels/{id}/android/display            face wake, brightness, burn-in
     PUT  /api/panels/{id}/android/voice              the voice satellite, wake words
     PUT  /api/panels/{id}/android/speaker            the tablet as a speaker (#85)
+    PUT  /api/panels/{id}/android/bluetooth-proxy    the tablet as a Bluetooth proxy (#241)
     POST /api/panels/{id}/android/switch-back        back to Fully Kiosk
     GET/PUT /api/panels/{id}/android/volume          sound levels (the screen itself too)
 
@@ -118,6 +119,12 @@ class SpeakerBody(BaseModel):
     enabled: bool | None = None
     server_url: str | None = Field(default=None, pattern=f"^$|{SENDSPIN_URL}", max_length=255)
     duck: bool | None = None
+
+
+class BluetoothProxyBody(BaseModel):
+    """The tablet as a Bluetooth proxy (models/panel.py `TabletBluetoothProxy`)."""
+
+    enabled: bool | None = None
 
 
 class ExitPin(BaseModel):
@@ -310,6 +317,17 @@ def put_speaker(
     media player in Home Assistant."""
     sent = {key: getattr(body, key) for key in body.model_fields_set}
     return android.set_speaker(ctx, panel_id, sent, actor=admin.id, request=request)
+
+
+@router.put("/{panel_id}/android/bluetooth-proxy")
+def put_bluetooth_proxy(
+    panel_id: str, body: BluetoothProxyBody, request: Request,
+    ctx: AppContext = Depends(get_context), admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """The tablet as a Home Assistant Bluetooth proxy: passive scanning on
+    its ESPHome device."""
+    sent = {key: getattr(body, key) for key in body.model_fields_set}
+    return android.set_bluetooth_proxy(ctx, panel_id, sent, actor=admin.id, request=request)
 
 
 @router.post("/{panel_id}/android/switch-back")

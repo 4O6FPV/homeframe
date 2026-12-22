@@ -247,6 +247,9 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # Assistant over Sendspin, and the media player; to a tablet, and to
         # the iPhone and iPad app (ios-app/ Speaker/: the same Sendspin player).
         **({"speaker": _speaker(ctx, panel)} if panel.platform in APP_PLATFORMS else {}),
+        # The tablet as a Bluetooth proxy (models/panel.py
+        # `TabletBluetoothProxy`, #241): passive scanning on its ESPHome device.
+        **({"bluetooth_proxy": _bluetooth_proxy(panel)} if panel.platform == "android" else {}),
         # Each kind of sound's level (models/panel.py `TabletVolume`), so the
         # app has them again after a restart; to a tablet only.
         **({"volume": _volume(panel)} if panel.platform == "android" else {}),
@@ -434,6 +437,12 @@ def _speaker(ctx: AppContext, panel: Panel) -> dict:
     from homeframe.panels import android
 
     return android.speaker_settings(panel, ctx)
+
+
+def _bluetooth_proxy(panel: Panel) -> dict:
+    from homeframe.panels import android
+
+    return android.bluetooth_proxy_settings(panel)
 
 
 def _volume(panel: Panel) -> dict:
@@ -700,6 +709,9 @@ class AgentReport(BaseModel):
     # A tablet used as a speaker (#85): what the app's Sendspin player is
     # doing, sent while it is on. Loose here, read in panels/android.py.
     speaker: dict[str, Any] | None = None
+    # A tablet's Bluetooth proxy (#241): `scanning`, or why not, sent while it
+    # is on. Loose here, read in panels/android.py `heard_bluetooth_proxy`.
+    bluetooth_proxy: Any = None
     # A wall's camera watch for who's looking (panels/looking_camera.py).
     looking: dict[str, Any] | None = None
     # A wall's house camera: how its stream is going (panels/tablet_camera.py
@@ -1044,6 +1056,10 @@ async def agent_report(
         from homeframe.panels import android as tablet
 
         tablet.heard_speaker(ctx, updated, body.speaker)
+    if body.platform == "android":
+        from homeframe.panels import android as tablet
+
+        tablet.heard_bluetooth_proxy(ctx, updated, body.bluetooth_proxy)
     # A browser screen that just got its agent: the agent turns the display
     # now, so the page stops turning itself (models/rotation.py).
     if page_rotation(panel) != page_rotation(updated):

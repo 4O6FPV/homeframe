@@ -317,7 +317,8 @@ class AgentService : LifecycleService() {
         MediaVolume.alarmRinging(this, Panel.config.alarms?.ringing?.isNotEmpty() == true)
         heardRinging(Panel.config.alarms?.ringing)
         val speaker = SpeakerConfig.effective(Panel.config.speaker, Prefs.speakerTrial)
-        VoiceSatellite.follow(this, VoiceConfig.effective(Panel.config.voice, Prefs.voiceTrial), speaker = speaker?.enabled == true)
+        VoiceSatellite.follow(this, VoiceConfig.effective(Panel.config.voice, Prefs.voiceTrial), speaker = speaker?.enabled == true,
+            bluetoothProxy = Panel.config.bluetoothProxy)
         Speaker.follow(this, speaker)
         cfg.obj("camera")?.takeIf { it.containsKey("house_empty") }?.let { presence.heard(it.bool("house_empty"), SystemClock.elapsedRealtime()) }
         cameraWake.trySend(Unit)
@@ -499,6 +500,7 @@ class AgentService : LifecycleService() {
             presencePaused = if (foreground && Panel.presencePaused && Panel.config.presence.enabled) DarkPause.REASON else null,
             voice = VoiceSatellite.report(this),
             speaker = Speaker.report(),
+            bluetoothProxy = VoiceSatellite.bluetoothReport(),
             crashes = crashCount,
             lastCrash = if (crashCount != sentCrashes) CrashLog.last(this).also { sentCrashes = crashCount } else null,
             lightLux = if (foreground) Panel.lightLux else null,

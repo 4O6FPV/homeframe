@@ -233,6 +233,8 @@ export type {
   TabletVoice,
   TabletVoiceUpdate,
   TabletSpeaker,
+  TabletBluetoothProxy,
+  BluetoothProxyStatus,
   TabletVolume,
   TabletOrientation,
   AdbTarget,

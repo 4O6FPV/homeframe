@@ -47,6 +47,7 @@ from homeframe.models.panel import (
     VOLUME_KINDS,
     AndroidHealth,
     Panel,
+    TabletBluetoothProxy,
     TabletDisplay,
     TabletSpeaker,
     TabletVoice,
@@ -92,6 +93,13 @@ GRANTS: list[tuple[str, str]] = [
     # The microphone, for the Home Assistant voice satellite (docs/TABLET-APP.md);
     # the app opens it only when the server turns voice on.
     ("microphone", f"pm grant {PACKAGE} android.permission.RECORD_AUDIO"),
+    # Bluetooth scanning, for the Home Assistant Bluetooth proxy (#241); the
+    # app scans only when the server turns the proxy on. Android 12 and later:
+    # Nearby devices, declared never for location. Before 12 scanning needs
+    # the location permission, which the app uses for nothing else.
+    ("bluetooth", f'if [ "$(getprop ro.build.version.sdk)" -ge 31 ]; then '
+                  f"pm grant {PACKAGE} android.permission.BLUETOOTH_SCAN; else "
+                  f"pm grant {PACKAGE} android.permission.ACCESS_FINE_LOCATION; fi"),
     # Notifications (Android 13+ asks for them at run time): the foreground
     # service's notice and the alarm's full-screen ring, which a wall has nobody
     # to allow. Before 13 they need no grant, and `pm grant` would refuse an
@@ -420,6 +428,78 @@ def set_speaker(
     ctx.directives.send(panel_id, {"type": "agent_config"})
     updated = ctx.panels.get(panel_id)
     return speaker_settings(updated if updated is not None else panel, ctx)
+
+
+# --- Bluetooth proxy ------------------------------------------------------------
+
+
+def _bluetooth_proxy(panel: Panel) -> TabletBluetoothProxy:
+    current = getattr(panel, "tablet_bluetooth_proxy", None) or {}
+    if isinstance(current, TabletBluetoothProxy):
+        return current
+    return TabletBluetoothProxy.model_validate(current)
+
+
+def bluetooth_proxy_settings(panel: Panel) -> dict[str, Any]:
+    """`bluetooth_proxy` in the tablet's agent config: whether it offers
+    Home Assistant passive Bluetooth scanning on its ESPHome device."""
+    return _bluetooth_proxy(panel).model_dump(mode="json")
+
+
+#: What the app says of its scanner (`bluetooth_proxy` in its report;
+#: the app's voice/BluetoothProxy.kt `BleScanState`).
+BLUETOOTH_STATES = (
+    "waiting", "scanning", "no_permission", "bluetooth_off", "unsupported", "failed",
+)
+
+
+def heard_bluetooth_proxy(ctx: Any, panel: Panel, said: Any) -> None:
+    """The app's report: what its Bluetooth proxy is doing, or nothing while
+    it is off. Kept in memory for the console (`bluetooth_proxy_status`)."""
+    kept = ctx.av.setdefault(panel.id, {})
+    if said not in BLUETOOTH_STATES:
+        kept.pop("tablet_bluetooth_proxy", None)
+        return
+    before = (kept.get("tablet_bluetooth_proxy") or {}).get("state")
+    kept["tablet_bluetooth_proxy"] = {"state": said, "at": utcnow_iso()}
+    if before != said:
+        log.info("tablet_bluetooth_proxy_state", panel=panel.id, state=said)
+
+
+def bluetooth_proxy_status(ctx: Any, panel: Panel) -> dict[str, Any] | None:
+    """What a tablet's Bluetooth proxy is doing, for the admin: `None` when
+    it is off (or the app has not said yet), else `{state, at}`."""
+    if panel.platform != "android" or not _bluetooth_proxy(panel).enabled:
+        return None
+    return (getattr(ctx, "av", None) or {}).get(panel.id, {}).get("tablet_bluetooth_proxy")
+
+
+def set_bluetooth_proxy(
+    ctx: AppContext,
+    panel_id: str,
+    sent: dict[str, Any],
+    *,
+    actor: str = "admin",
+    request: Any = None,
+) -> dict[str, Any]:
+    """Turn the tablet as a Bluetooth proxy on or off. The app reads its
+    config again at once; Home Assistant sees the change when the tablet's
+    ESPHome device restarts with it, a few seconds later."""
+    panel = _panel(ctx, panel_id)
+    if panel.platform != "android":
+        raise Invalid("Only a tablet running the Homeframe app can be a Bluetooth proxy")
+    merged = _bluetooth_proxy(panel).model_dump(mode="json")
+    if sent.get("enabled") is not None:
+        merged["enabled"] = bool(sent["enabled"])
+    settings = TabletBluetoothProxy.model_validate(merged)
+    try:
+        ctx.panels.update(panel_id, {"tablet_bluetooth_proxy": settings.model_dump(mode="json")})
+    except RecordNotFound as exc:
+        raise NotFound("Panel not found") from exc
+    ctx.audit.record(actor=actor, action="panel.android.bluetooth_proxy", target=panel_id,
+                     detail=settings.model_dump(mode="json"), request=request)
+    ctx.directives.send(panel_id, {"type": "agent_config"})
+    return settings.model_dump(mode="json")
 
 
 # --- sound levels ---------------------------------------------------------------

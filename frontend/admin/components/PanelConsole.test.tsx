@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   tabletDisplay: vi.fn(),
   tabletVoice: vi.fn(),
   tabletSpeaker: vi.fn(),
+  tabletBluetoothProxy: vi.fn(),
   tabletVolume: vi.fn(),
   setTabletVolume: vi.fn(),
 }));
@@ -667,11 +668,41 @@ describe('the panel console', () => {
     expect(screen.getByRole('region', { name: 'Speaker' }).textContent).not.toContain('Nothing from the tablet yet.');
   });
 
+  it('turns the tablet into a Bluetooth proxy, off by default, and says what it is doing (#241)', async () => {
+    registerCatalog('en', adminWords);
+    mocks.tabletBluetoothProxy.mockResolvedValue({ enabled: true });
+    const tablet = { ...PANEL, id: 'living_room', platform: 'android' } as unknown as PanelInfo;
+    const view = render(<PanelConsole panel={tablet} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    const proxy = screen.getByRole('region', { name: 'Bluetooth proxy' });
+    expect(proxy.textContent).toContain('homeframe-living-room');
+    expect(proxy.textContent).toContain('not yet tried on a real tablet');
+    const on = within(proxy).getByLabelText('Use as a Bluetooth proxy') as HTMLInputElement;
+    expect(on.checked).toBe(false);
+    fireEvent.click(on);
+    await waitFor(() => expect(mocks.tabletBluetoothProxy).toHaveBeenCalledWith('living_room', { enabled: true }));
+    await within(proxy).findByText(/Home Assistant sees it when it reconnects/);
+    view.unmount();
+    const cases: Array<[PanelInfo['bluetooth_proxy_status'], string]> = [
+      [null, 'Nothing from the tablet yet.'],
+      [{ state: 'scanning', at: '' }, 'Listening for Bluetooth'],
+      [{ state: 'no_permission', at: '' }, '“Nearby devices”'],
+      [{ state: 'bluetooth_off', at: '' }, 'Bluetooth is off on the tablet.'],
+    ];
+    for (const [bluetooth_proxy_status, words] of cases) {
+      const shown = render(<PanelConsole panel={{ ...tablet, tablet_bluetooth_proxy: { enabled: true }, bluetooth_proxy_status }} onClose={() => {}} />);
+      await screen.findByAltText('What Kitchen is showing');
+      expect(screen.getByRole('region', { name: 'Bluetooth proxy' }).textContent).toContain(words);
+      shown.unmount();
+    }
+  });
+
   it('shows no speaker on a screen that is not a tablet', async () => {
     registerCatalog('en', adminWords);
     render(<PanelConsole panel={PANEL} onClose={() => {}} />);
     await screen.findByAltText('What Kitchen is showing');
     expect(screen.queryByRole('region', { name: 'Speaker' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Bluetooth proxy' })).toBeNull();
   });
 
   it('shows and sets the tablet\'s sound levels, sending only what changed', async () => {
