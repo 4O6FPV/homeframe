@@ -1,0 +1,20 @@
+{
+  "nowPlaying.label": "再生中",
+  "nowPlaying.open": "音楽を開く: {title}",
+  "nowPlaying.openIn": "音楽を開く: {title}（{where}）",
+  "nowPlaying.untitled": "再生中",
+  "nowPlaying.paused": "一時停止中",
+  "nowPlaying.thisTablet": "このタブレット",
+  "nowPlaying.controls": "再生コントロール",
+  "nowPlaying.play": "再生",
+  "nowPlaying.pause": "一時停止",
+  "nowPlaying.next": "次の曲",
+  "nowPlaying.previous": "前の曲",
+  "nowPlaying.volume": "この部屋の音量",
+  "nowPlaying.upNext": "次に再生",
+  "nowPlaying.showQueue": "次に再生する曲を表示",
+  "nowPlaying.hideQueue": "次に再生する曲を非表示",
+  "nowPlaying.thisScreen": "この画面",
+  "nowPlaying.openVideo": "動画を表示: {title}",
+  "nowPlaying.stopVideo": "動画を停止"
+}

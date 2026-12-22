@@ -8,6 +8,7 @@
   "admin.language.auto_hint": "Each device’s language: British English where a browser asks for it, US English everywhere else. A person can choose their own under Account.",
   "admin.language.named": "{own} · {ours}",
   "admin.language.partial": "{share, number, percent} translated",
+  "admin.language.machine": "machine-translated",
   "admin.language.digits": "{name}, digits {sample}",
   "admin.language.coverage": "Partly translated: {screens, number, percent} of the screens’ words and {admin, number, percent} of the admin’s. The rest is said in English until it is translated.",
   "admin.language.rtl": "Written right to left: the screens and the e-ink faces are laid out from the right, and so is the admin once its words are translated.",

@@ -85,6 +85,28 @@ CJK_NAMES = Controls(
     media=Media("media_player.keting", "音响"),
 )
 
+CHINESE = Controls(
+    lights=(
+        Light("light.keting_ceiling", "客厅吊灯"),
+        Light("light.keting_floor", "落地灯"),
+        Light("light.keting_desk", "书桌灯"),
+    ),
+    scenes=(Scene("scene.keting_movie", "电影模式"), Scene("scene.keting_morning", "早安")),
+    climate=Climate("climate.keting", "空调", step=1, low=16, high=30),
+    media=Media("media_player.keting", "音响"),
+)
+
+JAPANESE = Controls(
+    lights=(
+        Light("light.ribingu_ceiling", "シーリングライト"),
+        Light("light.ribingu_floor", "フロアランプ"),
+        Light("light.ribingu_desk", "書斎の照明"),
+    ),
+    scenes=(Scene("scene.ribingu_movie", "映画"), Scene("scene.ribingu_morning", "おはよう")),
+    climate=Climate("climate.ribingu", "エアコン", step=1, low=16, high=30),
+    media=Media("media_player.ribingu", "スピーカー"),
+)
+
 MIXED_NAMES = Controls(
     lights=(
         Light("light.den_lamp", "מנורת קריאה"),
@@ -105,18 +127,41 @@ CASES: dict[str, tuple[str, Controls, bool, bool]] = {
     "standalone": ("Kitchen", FULL, False, True),
     "arabic": ("المجلس", ARABIC, True, True),
     "cjk": ("客厅", CJK_NAMES, True, False),
+    "zh": ("客厅", CHINESE, True, True),
+    "ja": ("リビング", JAPANESE, True, True),
     "mixed-names": ("חדר עבודה", MIXED_NAMES, True, True),
 }
 
 #: The words of a house in Arabic, as the server says them (esp/state.py
 #: `screen_words("ar-EG")`; a test holds the two the same). Everything else
 #: is an English house.
+GLYPHS_ZH = (
+    "一三上下乐二云五今低供光六冰午四在场多大天夹局常异报日明星景晴暖暴月期气灯现电"
+    "警部雨雪雷雹雾音风高"
+)
+GLYPHS_JA = (
+    "々ぞみりれシンー今低前午告土大常強後房日明時晴暖曇曜最月木楽気水火照異警象金雨雪"
+    "雷雹霧音風高"
+)
 ARABIC_WORDS = ScreenWords(
     locale="ar-EG-u-nu-latn", indic=True,
     lights="الأضواء", light="ضوء {number}", scene="مشهد {number}",
     heat="التدفئة", music="الموسيقى", am="ص", pm="م",
 )
-WORDS = {"arabic": ARABIC_WORDS}
+#: A house in Simplified Chinese and one in Japanese (machine-translated words,
+#: eink/words.py): `screen_words("zh-CN")` and `screen_words("ja-JP")`, with the
+#: characters the server may send them (`screen_glyphs`); a test holds them the same.
+ZH_WORDS = ScreenWords(
+    locale="zh-CN", lights="灯光", light="灯 {number}", scene="场景 {number}",
+    heat="供暖", music="音乐", am="上午", pm="下午",
+    glyphs=GLYPHS_ZH,
+)
+JA_WORDS = ScreenWords(
+    locale="ja-JP", lights="照明", light="照明 {number}", scene="シーン {number}",
+    heat="暖房", music="音楽", am="午前", pm="午後",
+    glyphs=GLYPHS_JA,
+)
+WORDS = {"arabic": ARABIC_WORDS, "zh": ZH_WORDS, "ja": JA_WORDS}
 
 LIGHT_THEME = Palette(bg=0xF6F3EC, surface=0xE7E1D4, text=0x1D1B16, dim=0x6B665B,
                       accent=0x2F6F4F, accent_ink=0xFFFFFF, radius=4)

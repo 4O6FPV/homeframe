@@ -52,7 +52,7 @@ from homeframe.eink.face import (
 )
 from homeframe.eink.models import EinkDisplay
 from homeframe.eink.refresh import SEVERITY_RANK, Presence, Watched
-from homeframe.eink.words import WORDS, digits, trash_line, weekday, word
+from homeframe.eink.words import WORDS, digits, eink_tag, trash_line, weekday, word
 from homeframe.ha.local import is_local
 
 log = get_logger(__name__)
@@ -553,11 +553,18 @@ def presence_from(ctx, states: dict, config: dict, room_id: str | None) -> Prese
     return Presence(someone_home=someone_home, in_room=in_room, asleep=asleep)
 
 
-async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gathered:
-    """Everything the face needs, from wherever it can be had right now."""
+async def gather(ctx, display: EinkDisplay, now: datetime | None = None, *,
+                 cjk: bool = False) -> Gathered:
+    """Everything the face needs, from wherever it can be had right now.
+
+    `cjk`: the screen can draw Chinese and Japanese (an ESP32 touchscreen's
+    config carries the glyphs); an e-ink face's fonts cannot, so it says
+    English there (eink/words.py `eink_tag`)."""
     now = now or datetime.now()
     appearance = ctx.appearance.get()
     locale = house_locale(appearance, screen=display.locale)
+    if not cjk:
+        locale = eink_tag(locale)
     hour12 = clock_hour12(appearance, locale)
     title = room_name(ctx, display.room_id)
     battery = display.battery_percent

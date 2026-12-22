@@ -1,0 +1,20 @@
+{
+  "nowPlaying.label": "正在播放",
+  "nowPlaying.open": "開啟音樂：{title}",
+  "nowPlaying.openIn": "開啟音樂：{title}，在{where}",
+  "nowPlaying.untitled": "播放中",
+  "nowPlaying.paused": "已暫停",
+  "nowPlaying.thisTablet": "這台平板",
+  "nowPlaying.controls": "播放控制",
+  "nowPlaying.play": "播放",
+  "nowPlaying.pause": "暫停",
+  "nowPlaying.next": "下一首",
+  "nowPlaying.previous": "上一首",
+  "nowPlaying.volume": "這個房間的音量",
+  "nowPlaying.upNext": "接下來播放",
+  "nowPlaying.showQueue": "顯示接下來播放的內容",
+  "nowPlaying.hideQueue": "隱藏接下來播放的內容",
+  "nowPlaying.thisScreen": "這個螢幕",
+  "nowPlaying.openVideo": "顯示影片：{title}",
+  "nowPlaying.stopVideo": "停止影片"
+}

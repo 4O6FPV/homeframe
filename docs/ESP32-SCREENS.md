@@ -166,7 +166,7 @@ A critical alert turns it back on. The levels and the 30 seconds are
 
 The screen speaks the house's language, or the one chosen in the screen's
 **Settings**: today English (US or UK) and Arabic, the languages Homeframe
-ships. Its own words (the date, the weather, **Lights**, the 12-hour clock's
+ships (Chinese and Japanese words are in, machine-translated, below). Its own words (the date, the weather, **Lights**, the 12-hour clock's
 marks, and "Light 1" for a light whose name it cannot draw) come from the
 same words the e-ink displays use.
 
@@ -231,17 +231,20 @@ so the screen does not try:
   join; letters outside LVGL's table (some Urdu ones) show unjoined.
 - **Hebrew points** and cantillation are stripped the same way; a letter
   written with its point as one character (שׁ, U+FB2A) keeps its letter.
-- **Chinese, Japanese and Korean as the house's language**: Homeframe has no
-  catalog for them yet, so no house or screen can choose them (a language
-  needs a catalog, `core/languages.py`), and the date and the weather stay in
-  the house's language. Flash is not what stops it: the screen's own words in
-  Chinese or Japanese (days, months, the weather, Lights, AM and PM, high and
-  low) are about 50 characters each, roughly 9 KB of firmware at the measured
-  cost of the 25-character sample above (an estimate, not compiled). They go
-  into `eink/words.py` with the e-ink renderer's CJK font once a catalog
-  exists. An alert whose words the screen's fonts do not hold shows as
-  "Alert" (or "تنبيه"), because only the room's names were known when the
-  config was written.
+- **Chinese and Japanese as the house's language**: the words are in
+  `eink/words.py` for Simplified Chinese (`zh`), Traditional Chinese (`zh-TW`,
+  `zh-HK`, `zh-MO` or the Hant script) and Japanese (`ja`), with dates as
+  10月31日 and the 12-hour clock mark first (下午2:05, 午後2:05). **These are
+  machine translations** that no native speaker has read yet; corrections are
+  welcome (docs/TRANSLATING.md, "Machine-translated languages"). The config
+  carries the fixed characters of the house's language (days, 月 and 日, the
+  weather, the screen's own labels: about 45 to 50 characters) in the house's
+  Noto Sans, beside the names'. A house can choose them (the screens' catalogs
+  for them are machine translations too); the e-ink faces keep
+  saying English for them, because the e-ink renderer's fonts have no CJK
+  glyphs. Korean has no words yet (names only). An alert whose words the
+  screen's fonts do not hold shows as "Alert" (or "警报", "警告"), because only
+  the room's names and the fixed words were known when the config was written.
 - **Scripts that need real shaping** (Thai, the Indian scripts and others)
   and emoji are not supported: LVGL has no shaper for them, so a name in them
   becomes "Light 1", "Scene 2".

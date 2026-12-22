@@ -39,6 +39,7 @@ from homeframe.esp.text import (
     ScreenWords,
     extra_glyphs,
     has,
+    house_cjk_family,
     lv_shape,
     needs_bidi,
     needs_joining,
@@ -644,6 +645,10 @@ def _fonts(spec: Spec, lay: Layout) -> dict:
         # An Arabic-Indic clock: its digits, and the 12-hour marks, from Noto Sans Arabic.
         glyphs = ARABIC_DIGITS[:10] + (marks if spec.hour12 else "")
         clock["extras"] = [{"file": _gfont("Noto Sans Arabic", 600), "glyphs": glyphs}]
+    elif spec.words.cjk and spec.hour12:
+        # 下午2:05, 午後2:05: the marks come from the house's Noto Sans.
+        clock["extras"] = [{"file": _gfont(house_cjk_family(spec.words.locale), 600),
+                            "glyphs": "".join(sorted(set(spec.words.am + spec.words.pm)))}]
     elif spec.hour12 and marks:
         # The 12-hour marks of an Arabic clock ("ص", "م"), and the left-to-right
         # mark that keeps the time before them; Noto Sans Arabic draws both.
@@ -657,7 +662,7 @@ def _fonts(spec: Spec, lay: Layout) -> dict:
     # Arabic, Hebrew, Chinese, Japanese and Korean: only the glyphs the names
     # use, and in an Arabic house the whole alphabet (the date, the weather and
     # an alert come in Arabic).
-    extras = extra_glyphs(static, spec.words.locale)
+    extras = extra_glyphs(static, spec.words.locale, spec.words.glyphs)
     if extras:
         body["extras"] = [{"file": _gfont(family, 500), "glyphs": glyphs}
                           for family, glyphs in extras.items()]
@@ -699,6 +704,12 @@ def _clock_update(spec: Spec) -> dict:
     now = "id(clock_time).now()"
     if spec.words.indic:
         text: dict | Lambda = _indic_clock(spec)
+    elif spec.hour12 and spec.words.cjk:
+        am, pm = (json.dumps(x, ensure_ascii=False) for x in (spec.words.am, spec.words.pm))
+        # "下午2:05": the mark first, then the time.
+        text = {"format": "%s%d:%02d", "args": [
+            f"{now}.hour < 12 ? {am} : {pm}", f"({now}.hour + 11) % 12 + 1", f"{now}.minute",
+        ]}
     elif spec.hour12:
         am, pm = (json.dumps(x, ensure_ascii=False) for x in (spec.words.am, spec.words.pm))
         # "2:05 م" in Arabic: the mark after the minutes keeps LVGL's bidi from

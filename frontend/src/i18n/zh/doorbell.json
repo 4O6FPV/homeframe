@@ -1,0 +1,23 @@
+{
+  "doorbell.ring.someone": "有人在{place}",
+  "doorbell.ring.named": "{name}在{place}",
+  "doorbell.ring.namedMany": "{names}在{place}",
+  "doorbell.who.package": "有包裹在门口",
+  "doorbell.test": "测试响铃",
+  "doorbell.missed.none": "没有那一刻的画面",
+  "doorbell.missed.close": "关闭",
+  "doorbell.missed.photo": "{place}的摄像头，约{time}",
+  "doorbell.answer": "我去开门",
+  "doorbell.dismiss": "忽略",
+  "doorbell.done": "完成",
+  "doorbell.answered": "你正在去开门",
+  "doorbell.camera": "{place}的摄像头",
+  "doorbell.ended.elsewhere": "{name}正在开门",
+  "doorbell.ended.missed": "错过了{place}的门铃",
+  "doorbell.missed.entry": "{place}门铃 · {time}",
+  "doorbell.missed.quiet": "{place}门铃 · {time} · 静音时段",
+  "doorbell.reply.label": "对门外说话",
+  "doorbell.reply.said": "已对门外说：“{text}”",
+  "doorbell.reply.wait": "请稍等上一条播完",
+  "doorbell.reply.failed": "门口的扬声器没有接收"
+}

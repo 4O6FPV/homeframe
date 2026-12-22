@@ -1,0 +1,20 @@
+{
+  "nowPlaying.label": "正在播放",
+  "nowPlaying.open": "打开音乐：{title}",
+  "nowPlaying.openIn": "打开音乐：{title}，在{where}",
+  "nowPlaying.untitled": "正在播放",
+  "nowPlaying.paused": "已暂停",
+  "nowPlaying.thisTablet": "这台平板",
+  "nowPlaying.controls": "播放控制",
+  "nowPlaying.play": "播放",
+  "nowPlaying.pause": "暂停",
+  "nowPlaying.next": "下一首",
+  "nowPlaying.previous": "上一首",
+  "nowPlaying.volume": "本房间音量",
+  "nowPlaying.upNext": "接下来",
+  "nowPlaying.showQueue": "显示接下来播放的内容",
+  "nowPlaying.hideQueue": "隐藏接下来播放的内容",
+  "nowPlaying.thisScreen": "这个屏幕",
+  "nowPlaying.openVideo": "显示视频：{title}",
+  "nowPlaying.stopVideo": "停止视频"
+}

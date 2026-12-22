@@ -52,6 +52,8 @@ const COVERAGE_RESOLVED_ID = `\0${COVERAGE_VIRTUAL_ID}`;
  * before a listed language must catch up.
  */
 export const MIN_SCREENS = 0.75;
+/** The file whose presence says a language's catalogs are machine translations (docs/TRANSLATING.md). */
+export const MACHINE_MARKER = 'MACHINE-TRANSLATED.md';
 /** Catalog files in a language's folder that are not a screen's words. */
 const NOT_SCREENS = new Set(['admin', 'demo']);
 
@@ -124,6 +126,8 @@ export function build(dir = I18N) {
     const entry = { dir: RTL.has(lang) ? 'rtl' : 'ltr' };
     for (const surface of SURFACES) entry[surface] = covered(english[surface], read(dir, tag, surface));
     if (NATIVE_DIGITS[lang]) entry.digits = NATIVE_DIGITS[lang];
+    // A marker file in the folder: machine-translated, no native speaker has read it yet.
+    if (existsSync(join(dir, tag, MACHINE_MARKER))) entry.machine = true;
     languages[tag] = entry;
   }
   return { source: 'en-US', messages, languages };

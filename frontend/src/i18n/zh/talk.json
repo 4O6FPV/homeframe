@@ -1,0 +1,8 @@
+{
+  "camera.talk.start": "对讲",
+  "camera.talk.stop": "停止对讲",
+  "camera.talk.starting": "正在开始…",
+  "camera.talk.on": "对方能听到你",
+  "camera.talk.denied": "请允许使用麦克风，以通过此摄像头对讲",
+  "camera.talk.failed": "无法通过此摄像头对讲"
+}

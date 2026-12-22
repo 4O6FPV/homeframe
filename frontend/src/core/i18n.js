@@ -80,7 +80,9 @@ const RTL_SCRIPTS = new Set(['Arab', 'Hebr', 'Thaa', 'Syrc', 'Nkoo', 'Adlm', 'Ro
  * build and test time): each with its direction and how much of English its
  * screens and admin catalogs hold.
  *
- * @type {ReadonlyArray<{ tag: string, dir: 'ltr'|'rtl', screens: number, admin: number, digits?: string }>}
+ * `machine`: the words are machine translations no native speaker has read yet.
+ *
+ * @type {ReadonlyArray<{ tag: string, dir: 'ltr'|'rtl', screens: number, admin: number, digits?: string, machine?: boolean }>}
  */
 export const LANGUAGES = Object.freeze(Object.entries(manifest.languages).map(([tag, info]) => Object.freeze({
   tag,
@@ -88,6 +90,7 @@ export const LANGUAGES = Object.freeze(Object.entries(manifest.languages).map(([
   screens: manifest.messages.screens ? info.screens / manifest.messages.screens : 1,
   admin: manifest.messages.admin ? info.admin / manifest.messages.admin : 1,
   ...(info.digits ? { digits: info.digits } : {}),
+  ...(info.machine ? { machine: true } : {}),
 })));
 /** Their tags alone. */
 export const LOCALES = LANGUAGES.map((language) => language.tag);
@@ -272,7 +275,8 @@ export function setSurface(name) {
 function coverage(tag) {
   const base = baseTag(tag);
   const lang = base.split('-')[0];
-  const found = LANGUAGES.find((language) => language.tag === base) ?? LANGUAGES.find((language) => language.tag === lang);
+  const found = LANGUAGES.find((language) => language.tag === base)
+    ?? LANGUAGES.find((language) => language.tag === (isTraditionalChinese(base) ? 'zh-Hant' : lang));
   return found ? found[surface] : 0;
 }
 
@@ -370,6 +374,15 @@ export function formatLocale() {
   return intlLocale();
 }
 
+/** Whether a Chinese tag is Traditional: the Hant script, or Taiwan, Hong Kong or Macau without a script. */
+export function isTraditionalChinese(tag) {
+  const parts = String(tag).split('-u-')[0].split('-');
+  if (parts[0].toLowerCase() !== 'zh') return false;
+  const script = parts.slice(1).find((part) => /^(Hant|Hans)$/i.test(part));
+  if (script) return script.toLowerCase() === 'hant';
+  return parts.slice(1).some((part) => /^(TW|HK|MO)$/i.test(part));
+}
+
 /** The catalogs `tag` reads from, in order: itself, en-GB for British English, its language, US English. */
 function chainFor(tag) {
   // A Unicode extension ("ar-u-nu-arab": Arabic-Indic digits) changes the
@@ -378,7 +391,11 @@ function chainFor(tag) {
   const chain = [active];
   const lang = active.split('-')[0];
   if (isBritish(active) && !chain.includes('en-GB')) chain.push('en-GB');
-  if (lang !== active) chain.push(lang);
+  // Traditional Chinese (zh-TW, zh-HK, zh-MO, zh-Hant-*) has its own catalog;
+  // it never falls back to the Simplified one.
+  if (isTraditionalChinese(active)) {
+    if (active !== 'zh-Hant') chain.push('zh-Hant');
+  } else if (lang !== active) chain.push(lang);
   if (!chain.includes(SOURCE_LOCALE)) chain.push(SOURCE_LOCALE);
   return chain;
 }

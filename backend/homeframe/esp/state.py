@@ -22,7 +22,14 @@ from homeframe.core.logging import get_logger
 from homeframe.eink.data import gather
 from homeframe.eink.models import EinkDisplay
 from homeframe.eink.refresh import SEVERITY_RANK
-from homeframe.eink.words import day_and_date, language, numbering, word
+from homeframe.eink.words import (
+    day_and_date,
+    is_cjk,
+    language,
+    numbering,
+    screen_glyphs,
+    word,
+)
 from homeframe.esp.config import POLL_SECONDS
 from homeframe.esp.models import EspScreen
 from homeframe.esp.text import ScreenWords, lv_order, region_of, screen_text, sent_scripts
@@ -76,11 +83,14 @@ def screen_words(tag: str) -> ScreenWords:
         # The English clock says "AM" and "PM", as it always has.
         am="AM" if english else word(said, "am"),
         pm="PM" if english else word(said, "pm"),
+        glyphs=screen_glyphs(said),
     )
 
 
 def date_line(moment: datetime, tag: str) -> str:
     day, date = day_and_date(moment, tag)
+    if is_cjk(tag):
+        return f"{date} {day}"  # 10月31日 星期六
     return f"{day}، {date}" if language(tag) == "ar" else f"{day}, {date}"
 
 
@@ -116,7 +126,7 @@ async def state_for(ctx, screen: EspScreen, now: datetime | None = None) -> dict
                         width=800, height=480, room_id=screen.room_id, board_id=screen.board_id,
                         locale=locale)
     try:
-        gathered = await gather(ctx, draft, now)
+        gathered = await gather(ctx, draft, now, cjk=True)
     except Exception as exc:  # noqa: BLE001 - the screen still gets its date
         log.info("esp_state_unread", screen_id=screen.id, error=str(exc))
         return out

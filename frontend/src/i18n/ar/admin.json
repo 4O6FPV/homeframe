@@ -299,6 +299,7 @@
   "admin.language.auto_hint": "لغة كل جهاز: الإنجليزية البريطانية حيث يطلبها المتصفح، والإنجليزية الأمريكية في غير ذلك. يستطيع كل شخص اختيار لغته من «الحساب».",
   "admin.language.named": "{own} · {ours}",
   "admin.language.partial": "تُرجم {share, number, percent}",
+  "admin.language.machine": "ترجمة آلية",
   "admin.language.digits": "{name}، الأرقام {sample}",
   "admin.language.coverage": "ترجمة جزئية: {screens, number, percent} من كلمات الشاشات و{admin, number, percent} من كلمات لوحة الإدارة. يُقال الباقي بالإنجليزية إلى أن يُترجم.",
   "admin.language.rtl": "تُكتب من اليمين إلى اليسار: تُرتَّب الشاشات ووجوه الحبر الإلكتروني من اليمين، وكذلك لوحة الإدارة متى تُرجمت كلماتها.",

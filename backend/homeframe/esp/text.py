@@ -14,7 +14,10 @@ to be named in the config, and each one costs flash. What this module knows:
   font must hold, so `lv_shape` below does what LVGL's ``lv_text_ap_proc``
   does, letter for letter, to know which.
 - Chinese, Japanese and Korean come from Noto Sans SC, TC, JP or KR, only the
-  characters the room's names use: a whole CJK font would not fit.
+  characters the room's names use: a whole CJK font would not fit. A house in
+  Chinese or Japanese (machine-translated words, eink/words.py) also gets the
+  characters of its own fixed words, days, dates and weather, which the server
+  sends once a minute (`ScreenWords.glyphs`).
 
 What LVGL cannot do, and so the screen does not try:
 
@@ -37,7 +40,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from homeframe.core.languages import canonical, direction
+from homeframe.core.languages import canonical, direction, is_traditional_chinese
 
 Ranges = tuple[tuple[int, int], ...]
 
@@ -203,10 +206,12 @@ NAMES = Scripts(arabic=True, hebrew=True, cjk=True)
 #: What the server sends once a minute (the date, the weather, an alert): the
 #: house language's alphabet, which every config of that house carries.
 LATIN_ONLY = Scripts()
+#: Houses whose own language is written with Chinese characters.
+CJK_HOUSES = frozenset({"zh", "ja"})
 
 
 def sent_scripts(locale: str) -> Scripts:
-    return Scripts(arabic=lang_of(locale) == "ar")
+    return Scripts(arabic=lang_of(locale) == "ar", cjk=lang_of(locale) in CJK_HOUSES)
 
 
 def drawable(ch: str, scripts: Scripts = NAMES) -> bool:
@@ -320,10 +325,18 @@ class ScreenWords:
     #: The 12-hour clock's marks.
     am: str = "AM"
     pm: str = "PM"
+    #: The Chinese or Japanese characters the server may send in this language
+    #: (days, dates, weather, alerts' fixed words): their glyphs go in the font.
+    glyphs: str = ""
 
     @property
     def rtl(self) -> bool:
         return is_rtl(self.locale)
+
+    @property
+    def cjk(self) -> bool:
+        """A Chinese or Japanese house: 下午2:05, the 12-hour mark first."""
+        return lang_of(self.locale) in CJK_HOUSES
 
     @property
     def arabic(self) -> bool:
@@ -337,18 +350,29 @@ def cjk_family(text: str, locale: str) -> str:
     """The Noto Sans that draws a name the way its readers expect: Korean when
     it has Hangul, Japanese when it has kana, else Chinese (Traditional in
     Taiwan, Hong Kong and Macau). Google Fonts' Japanese and Korean cuts lack
-    many Simplified Chinese characters, so a name with neither is Chinese."""
+    many Simplified Chinese characters, so a name with neither is Chinese
+    (Japanese in a house whose language is Japanese)."""
     if has(text, HANGUL):
         return "Noto Sans KR"
-    if has(text, KANA):
+    if has(text, KANA) or lang_of(locale) == "ja":
         return "Noto Sans JP"
-    return "Noto Sans TC" if region_of(locale) in ("TW", "HK", "MO") else "Noto Sans SC"
+    return house_cjk_family(locale)
 
 
-def extra_glyphs(texts: list[str], locale: str) -> dict[str, str]:
+def house_cjk_family(locale: str) -> str:
+    """The Noto Sans a Chinese or Japanese house's own words are drawn in."""
+    if lang_of(locale) == "ja":
+        return "Noto Sans JP"
+    traditional = is_traditional_chinese(locale) or region_of(locale) in ("TW", "HK", "MO")
+    return "Noto Sans TC" if traditional else "Noto Sans SC"
+
+
+def extra_glyphs(texts: list[str], locale: str, fixed: str = "") -> dict[str, str]:
     """{font family: the glyphs it draws} for the body font's extras: what the
     names use (shaped as LVGL shapes them) and, in an Arabic house, the whole
-    alphabet. Latin, Greek and Cyrillic are Inter's and are not here."""
+    alphabet. `fixed` is a Chinese or Japanese house's own characters (days,
+    weather...), drawn in the house's family. Latin, Greek and Cyrillic are
+    Inter's and are not here."""
     shaped = "".join(lv_shape(screen_text(t)) for t in texts)
     arabic = {ch for ch in shaped if within(ch, ARABIC)}
     if lang_of(locale) == "ar":
@@ -357,7 +381,9 @@ def extra_glyphs(texts: list[str], locale: str) -> dict[str, str]:
     # Each CJK name in its own family's cut; a character two families share
     # is drawn by the first that needs it (a font holds each glyph once).
     cjk: dict[str, set[str]] = {}
-    seen: set[str] = set()
+    seen: set[str] = {ch for ch in fixed if within(ch, CJK)}
+    if seen:
+        cjk[house_cjk_family(locale)] = set(seen)
     for name in texts:
         chars = {ch for ch in screen_text(name) if within(ch, CJK)} - seen
         if chars:

@@ -54,6 +54,7 @@ def test_the_server_accepts_exactly_the_languages_with_a_catalog() -> None:
 def test_a_language_with_a_catalog_is_accepted_with_its_region_or_digits() -> None:
     for tag in (
         "en-US", "en-GB", "en-AU", "ar", "ar-EG", "ar-SA", "ar-u-nu-arab", "ar-EG-u-nu-latn",
+        "zh", "zh-CN", "zh-TW", "zh-Hant", "zh-Hant-HK", "ja", "ja-JP",
     ):
         assert is_supported(tag), tag
     for tag in (

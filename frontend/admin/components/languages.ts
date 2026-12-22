@@ -50,14 +50,16 @@ export function languageChoices(surface: 'screens' | 'admin'): LanguageChoice[] 
         ? t('admin.language.en_gb')
         : languageName(language.tag);
     const partial = share < 1 ? t('admin.language.partial', { share }) : '';
+    // "中文 · machine-translated": no native speaker has read these words yet.
+    const note = [language.machine ? t('admin.language.machine') : '', partial].filter(Boolean).join(' · ');
     const base = { dir: language.dir, screens: language.screens, admin: language.admin };
-    out.push({ value: language.tag, label: partial ? `${name} · ${partial}` : name, ...base });
+    out.push({ value: language.tag, label: note ? `${name} · ${note}` : name, ...base });
     if (language.digits) {
       const tag = `${language.tag}-u-nu-${language.digits}`;
       let sample = '123';
       try { sample = new Intl.NumberFormat(tag).format(123); } catch { /* the browser has no such digits */ }
       const digits = t('admin.language.digits', { name, sample });
-      out.push({ value: tag, label: partial ? `${digits} · ${partial}` : digits, ...base });
+      out.push({ value: tag, label: note ? `${digits} · ${note}` : digits, ...base });
     }
   }
   return out;

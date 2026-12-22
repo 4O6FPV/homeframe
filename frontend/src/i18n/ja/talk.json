@@ -1,0 +1,8 @@
+{
+  "camera.talk.start": "話す",
+  "camera.talk.stop": "話すのをやめる",
+  "camera.talk.starting": "開始中…",
+  "camera.talk.on": "相手に声が届いています",
+  "camera.talk.denied": "このカメラ越しに話すには、マイクを許可してください",
+  "camera.talk.failed": "このカメラ越しに話せませんでした"
+}

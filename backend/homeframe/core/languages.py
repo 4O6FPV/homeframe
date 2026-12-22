@@ -21,7 +21,7 @@ import re
 from typing import Literal
 
 #: Every language with a catalog (the folders of frontend/src/i18n; en/ is en-US and en-GB).
-CATALOGS: tuple[str, ...] = ("en-US", "en-GB", "ar")
+CATALOGS: tuple[str, ...] = ("en-US", "en-GB", "ar", "ja", "zh", "zh-Hant")
 
 #: Languages written right to left (frontend core/i18n.js RTL_LANGUAGES).
 RTL_LANGUAGES = frozenset({"ar", "he", "iw", "fa", "ur", "ps", "sd", "ug", "yi", "ckb", "dv"})
@@ -53,6 +53,21 @@ def canonical(tag: str) -> str:
         else:
             out.append(part.lower())
     return "-".join(out)
+
+
+def is_traditional_chinese(tag: str | None) -> bool:
+    """Whether a Chinese tag is written in Traditional characters: the Hant
+    script, or Taiwan, Hong Kong or Macau without a script ("zh-Hans-HK" is
+    Simplified). False for anything that is not Chinese."""
+    parts = canonical(tag or "en-US").split("-")
+    if parts[0] != "zh":
+        return False
+    for part in parts[1:]:
+        if part == "u":
+            break
+        if part in ("Hant", "Hans"):
+            return part == "Hant"
+    return any(part in ("TW", "HK", "MO") for part in parts[1:] if part != "u")
 
 
 def is_supported(tag: str | None) -> bool:

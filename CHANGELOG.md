@@ -131,6 +131,20 @@ would notice adds a line here; the release moves them under a new version.
   weather, alerts and clock, in the right order. Arabic vowel marks and
   Hebrew points are stripped before they reach the screen, letters kept.
   Thai and Indic scripts are still not supported.
+- **Chinese (Simplified and Traditional) and Japanese for the screens (#270):**
+  a house can now choose 中文, 繁體中文 or 日本語 in Language and units. The
+  screens' words (every catalog but the admin's) are machine translations that
+  no native speaker has read yet: the picker says "machine-translated" and
+  corrections are welcome (docs/TRANSLATING.md). The admin stays English, and
+  e-ink faces keep saying English for these languages. A Raspberry Pi kiosk
+  installs `fonts-droid-fallback` for the glyphs.
+- **Chinese and Japanese on the ESP32 screens (#270):** the words, dates
+  (10月31日, 星期六 / 土曜日), weekdays and the 12-hour clock (下午2:05,
+  午後2:05) for Simplified Chinese, Traditional Chinese (Taiwan, Hong Kong,
+  Macau) and Japanese, and their characters in the screen's font. They are
+  machine translations no native speaker has read yet: corrections are
+  welcome (docs/TRANSLATING.md). E-ink faces keep saying English for these
+  languages (their fonts have no Chinese or Japanese glyphs).
 - **One more small ESP32 touchscreen (beta):** the LCDwiki ES3C28P, a 2.8"
   320×240 ESP32-S3 panel with capacitive touch, gets the compact layout under
   **Screens → Add a screen → Small touchscreen**. Its pins are LCDwiki's and its

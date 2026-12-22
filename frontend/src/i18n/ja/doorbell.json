@@ -1,0 +1,23 @@
+{
+  "doorbell.ring.someone": "{place}に誰か来ています",
+  "doorbell.ring.named": "{place}に{name}が来ています",
+  "doorbell.ring.namedMany": "{place}に{names}が来ています",
+  "doorbell.who.package": "玄関に荷物があります",
+  "doorbell.test": "テスト呼び出し",
+  "doorbell.missed.none": "その時の画像はありません",
+  "doorbell.missed.close": "閉じる",
+  "doorbell.missed.photo": "{place}のカメラ、{time}ごろ",
+  "doorbell.answer": "出ます",
+  "doorbell.dismiss": "閉じる",
+  "doorbell.done": "完了",
+  "doorbell.answered": "応対中です",
+  "doorbell.camera": "{place}のカメラ",
+  "doorbell.ended.elsewhere": "{name}が応対中です",
+  "doorbell.ended.missed": "{place}の不在着信",
+  "doorbell.missed.entry": "{place}のチャイム · {time}",
+  "doorbell.missed.quiet": "{place}のチャイム · {time} · おやすみ時間中",
+  "doorbell.reply.label": "玄関に話しかける",
+  "doorbell.reply.said": "玄関で再生: 「{text}」",
+  "doorbell.reply.wait": "前のメッセージが終わるまでお待ちください",
+  "doorbell.reply.failed": "玄関のスピーカーに届きませんでした"
+}

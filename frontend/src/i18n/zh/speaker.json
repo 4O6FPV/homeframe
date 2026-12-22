@@ -1,0 +1,13 @@
+{
+  "rooms.group": "正在{count}个房间同步播放",
+  "rooms.join": "将{room}加入分组",
+  "rooms.leave": "将{room}移出分组",
+  "rooms.cant.label": "无法加入",
+  "rooms.cant.tv": "电视声音，无法共享",
+  "rooms.cant.app": "正在播放{app}，无法共享",
+  "rooms.cant.gone": "暂时不可用",
+  "rooms.cant.source": "电视的声音无法共享",
+  "rooms.hint.tv": "{room}正在播放电视，无法共享到其他房间。",
+  "rooms.hint.app": "{room}正在播放{app}，无法共享到其他房间。",
+  "rooms.hint.other": "{room}正在播放其他应用，无法共享到其他房间。"
+}

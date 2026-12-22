@@ -73,7 +73,11 @@ describe('HouseAppearance', () => {
     await screen.findByRole('button', { name: 'Save appearance' });
     const select = screen.getByLabelText('Language') as HTMLSelectElement;
     const values = [...select.options].map((option) => option.value);
-    expect(values).toEqual(['en-US', 'en-GB', 'ar', 'ar-u-nu-arab', 'auto']);
+    expect(values).toEqual(['en-US', 'en-GB', 'ar', 'ar-u-nu-arab', 'ja', 'zh', 'zh-Hant', 'auto']);
+    // The machine-translated languages say so in the picker.
+    for (const tag of ['ja', 'zh', 'zh-Hant']) {
+      expect([...select.options].find((option) => option.value === tag)!.textContent).toMatch(/machine-translated/);
+    }
     const arabic = [...select.options].find((option) => option.value === 'ar')!;
     expect(arabic.textContent).toMatch(/العربية/);
     // The option carries a percentage only while the screens' words (the

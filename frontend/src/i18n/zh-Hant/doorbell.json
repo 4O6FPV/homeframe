@@ -1,0 +1,23 @@
+{
+  "doorbell.ring.someone": "有人在{place}",
+  "doorbell.ring.named": "{name} 在{place}",
+  "doorbell.ring.namedMany": "{names} 在{place}",
+  "doorbell.who.package": "門口有包裹",
+  "doorbell.test": "測試門鈴",
+  "doorbell.missed.none": "當時沒有畫面",
+  "doorbell.missed.close": "關閉",
+  "doorbell.missed.photo": "{place}的攝影機，約 {time}",
+  "doorbell.answer": "我來開門",
+  "doorbell.dismiss": "忽略",
+  "doorbell.done": "完成",
+  "doorbell.answered": "您正在應門",
+  "doorbell.camera": "{place}的攝影機",
+  "doorbell.ended.elsewhere": "{name} 正在應門",
+  "doorbell.ended.missed": "錯過{place}的門鈴",
+  "doorbell.missed.entry": "{place}門鈴 · {time}",
+  "doorbell.missed.quiet": "{place}門鈴 · {time} · 安靜時段",
+  "doorbell.reply.label": "對門口說話",
+  "doorbell.reply.said": "已對門口說：「{text}」",
+  "doorbell.reply.wait": "請稍候再傳送下一則",
+  "doorbell.reply.failed": "門口的喇叭沒有收到"
+}

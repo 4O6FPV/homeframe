@@ -1,0 +1,13 @@
+{
+  "rooms.group": "{count}部屋で同時再生中",
+  "rooms.join": "{room}をグループに追加",
+  "rooms.leave": "{room}をグループから外す",
+  "rooms.cant.label": "参加できません",
+  "rooms.cant.tv": "テレビの音声は共有できません",
+  "rooms.cant.app": "{app}を再生中のため共有できません",
+  "rooms.cant.gone": "今は使えません",
+  "rooms.cant.source": "テレビの音声は共有できません",
+  "rooms.hint.tv": "{room}はテレビを再生中のため、他の部屋に共有できません。",
+  "rooms.hint.app": "{room}は{app}を再生中のため、他の部屋に共有できません。",
+  "rooms.hint.other": "{room}は別のアプリを再生中のため、他の部屋に共有できません。"
+}
