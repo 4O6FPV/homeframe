@@ -476,8 +476,115 @@ light:
     ),
 )
 
+# --- LCDwiki ES3C28P (2.8", 320x240, ESP32-S3, capacitive) ------------------------------
+#
+# ESPHome's own mipi_spi model ES3C28P holds the ILI9341V's start-up commands (LCDwiki's
+# own, whose power and VCOM values keep the generic ILI9341 model's afterimage off this
+# panel), its chip-select and data/command pins and the inverted colors of its IPS
+# panel. The bus, backlight and touch pins are LCDwiki's pin table. The panel has no
+# reset pin of its own: it shares the board's EN line. The ES3N28P is the same board
+# without the touch panel. An ESP32-S3 with 8 MB of PSRAM, so its draw buffer and Wi-Fi
+# have room; the layout is the compact one (config.py), as the CYD's.
+_ES3C28P = Board(
+    id="lcdwiki_es3c28p",
+    name='LCDwiki ES3C28P (2.8", 320x240, ESP32-S3, capacitive)',
+    width=320,
+    height=240,
+    # ESP32-S3R8: 8 MB of octal PSRAM in the chip, 16 MB of QSPI flash (LCDwiki).
+    esp32="""esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+""",
+    # The touch chip shares its I2C bus with the audio codec (not in this config).
+    buses="""spi:
+  - id: lcd_spi
+    clk_pin: GPIO12
+    mosi_pin: GPIO11
+    miso_pin: GPIO13
+
+i2c:
+  - id: touch_bus
+    sda: GPIO16
+    scl: GPIO15
+""",
+    # High turns the backlight on (LCDwiki). GPIO45 is a strapping pin (the flash
+    # voltage); the board's pull-down holds it low at start-up.
+    backlight="""output:
+  - platform: ledc
+    id: backlight_output
+    pin:
+      number: GPIO45
+      ignore_strapping_warning: true
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    name: Backlight
+    entity_category: config
+    output: backlight_output
+    restore_mode: ALWAYS_ON
+    default_transition_length: 500ms
+""",
+    # A portrait chip turned to landscape in the chip itself, as the CYD's is. Measured
+    # on a real board (USB-C on the left): without mirror_x the picture is mirrored.
+    display="""display:
+  - platform: mipi_spi
+    id: panel
+    model: ES3C28P
+    spi_id: lcd_spi
+    dimensions:
+      width: 320
+      height: 240
+    transform:
+      swap_xy: true
+      mirror_x: true
+      mirror_y: false
+    update_interval: never
+    auto_clear_enabled: false
+""",
+    # FT6336G at 0x38, ESPHome's ft63x6 default. Capacitive: no calibration. The
+    # transform was measured on a real board: a touch lands under the finger.
+    touchscreen="""touchscreen:
+  - platform: ft63x6
+    id: touch
+    display: panel
+    i2c_id: touch_bus
+    interrupt_pin: GPIO17
+    reset_pin: GPIO18
+    transform:
+      swap_xy: true
+      mirror_x: false
+      mirror_y: true
+""",
+    sources=(
+        Source(
+            "LCDwiki: 2.8inch ESP32-S3 Display (ES3C28P), its pin table",
+            "https://www.lcdwiki.com/2.8inch_ESP32-S3_Display",
+        ),
+        Source(
+            "ESPHome mipi_spi display, model ES3C28P",
+            "https://esphome.io/components/display/mipi_spi/",
+        ),
+        Source(
+            "ESPHome ft63x6 touchscreen",
+            "https://esphome.io/components/touchscreen/ft63x6/",
+        ),
+    ),
+    note=(
+        "Capacitive touch, no calibration. The ES3N28P is the same board without touch. "
+        "Its speaker, microphone, RGB LED, battery and card slot are not in this config."
+    ),
+)
+
 BOARDS: dict[str, Board] = {b.id: b for b in (
     _GUITION_4848S040, _SUNTON_8048S043C, _CYD_ILI9341, _CYD_ST7789, _CYD_ILI9342, _TAB5,
+    _ES3C28P,
 )}
 #: The ESPHome version the configs were last checked with (scripts/esphome-check.sh).
 ESPHOME_VERSION = "2026.12.2"

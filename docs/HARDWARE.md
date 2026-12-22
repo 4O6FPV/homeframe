@@ -169,6 +169,7 @@ one under **Screens → Add a screen → Small touchscreen**.
 | Guition ESP32-S3-4848S040 (4", 480×480) | ESPHome (LVGL) | Beta, reported working (1) | Installed by an owner on 2026-12-20 with ESPHome 2026.12.1: the picture and the layout are right. Touch and the backlight at night not reported yet. |
 | Sunton ESP32-8048S043C (4.3", 800×480, capacitive) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.12.2's checker and compiles. Not yet run on a real board. |
 | ESP32-2432S028R "cheap yellow display" (2.8", 320×240, resistive): ILI9341, ST7789 and ILI9342 versions | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.12.2's checker and compiles, with a compact layout. Not yet run on a real board; the resistive touch may need calibrating. |
+| LCDwiki ES3C28P (2.8", 320×240, ESP32-S3, capacitive) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.12.2's checker, with the compact layout. Its display, touch and backlight were checked on a real board on 2026-12-22 (picture, colors, orientation and touch right); a full room not yet. Needs ESPHome 2026.12.0 or later for its display model. |
 | M5Stack Tab5, first revision (5", 720×1280, ESP32-P4) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.12.2's checker and compiles. Not yet run on a real board. Later Tab5s (ST7123 or ST7121 display) are not supported yet. |
 | Other ESP32-P4 panels, other in-wall panels | — | Not supported yet | Their wiring could not be confirmed from a primary source. |
 

@@ -118,7 +118,8 @@ def test_every_sample_is_valid_yaml_with_the_right_shape(name: str) -> None:
         "esp32s3": "octal", "esp32p4": "hex"}.get(config["esp32"]["variant"])
     assert config["display"][0]["id"] == "panel"
     assert config["touchscreen"][0]["platform"] == (
-        "xpt2046" if sample.model.startswith("cyd_") else "gt911")
+        "xpt2046" if sample.model.startswith("cyd_")
+        else "ft63x6" if sample.model == "lcdwiki_es3c28p" else "gt911")
     assert config["touchscreen"][0]["on_release"] == [{"script.execute": "screen_wake"}]
     assert config["light"][0]["id"] == "display_backlight"
     assert config["lvgl"]["displays"] == ["panel"]
@@ -188,6 +189,32 @@ def test_the_cyd_has_the_reference_pins_and_esphomes_model(board, model, turned)
         "touch_spi", "GPIO33", "GPIO36")
     assert set(touch["calibration"]) == {"x_min", "x_max", "y_min", "y_max"}
     assert config["output"][0]["pin"] == "GPIO21"
+
+
+def test_the_es3c28p_has_lcdwikis_pins_and_esphomes_model() -> None:
+    config = load(spec(model="lcdwiki_es3c28p"))
+    assert config["esp32"]["variant"] == "esp32s3"
+    assert config["esp32"]["flash_size"] == "16MB"
+    assert config["psram"] == {"mode": "octal", "speed": "80MHz"}
+    panel = config["display"][0]
+    assert (panel["platform"], panel["model"], panel["spi_id"]) == (
+        "mipi_spi", "ES3C28P", "lcd_spi")
+    assert panel["dimensions"] == {"width": 320, "height": 240}
+    # Measured on a real board, USB-C on the left.
+    assert panel["transform"] == {"swap_xy": True, "mirror_x": True, "mirror_y": False}
+    (lcd,) = config["spi"]
+    assert (lcd["clk_pin"], lcd["mosi_pin"], lcd["miso_pin"]) == ("GPIO12", "GPIO11", "GPIO13")
+    assert (config["i2c"][0]["sda"], config["i2c"][0]["scl"]) == ("GPIO16", "GPIO15")
+    touch = config["touchscreen"][0]
+    assert (touch["platform"], touch["i2c_id"]) == ("ft63x6", "touch_bus")
+    assert (touch["interrupt_pin"], touch["reset_pin"]) == ("GPIO17", "GPIO18")
+    assert "calibration" not in touch
+    assert touch["transform"] == {"swap_xy": True, "mirror_x": False, "mirror_y": True}
+    assert config["output"][0]["pin"]["number"] == "GPIO45"
+
+
+def test_the_es3c28p_gets_the_compact_layout() -> None:
+    assert _climate_row(load(spec(model="lcdwiki_es3c28p"))) == ["button", "label", "button"]
 
 
 def test_the_tab5_is_the_device_pages_first_revision() -> None:

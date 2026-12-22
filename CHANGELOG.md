@@ -115,6 +115,11 @@ would notice adds a line here; the release moves them under a new version.
   weather, alerts and clock, in the right order. Arabic vowel marks and
   Hebrew points are stripped before they reach the screen, letters kept.
   Thai and Indic scripts are still not supported.
+- **One more small ESP32 touchscreen (beta):** the LCDwiki ES3C28P, a 2.8"
+  320×240 ESP32-S3 panel with capacitive touch, gets the compact layout under
+  **Screens → Add a screen → Small touchscreen**. Its pins are LCDwiki's and its
+  display is ESPHome's own `ES3C28P` model, so it needs ESPHome 2026.12.0 or
+  later ([docs/ESP32-SCREENS.md](docs/ESP32-SCREENS.md)).
 - **Whole sentences for translators (#74):** a few admin sentences said in
   pieces around a code, an address or a rule are one message now (a new
   `sentence()` helper puts elements where the translation's placeholders

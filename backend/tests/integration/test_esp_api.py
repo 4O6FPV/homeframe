@@ -88,7 +88,7 @@ def test_a_screen_is_added_with_its_rooms_controls_and_its_keys(admin_client, ho
     listing = admin_client.get("/api/esp/screens").json()
     assert {b["id"] for b in listing["boards"]} == {
         "guition_4848s040", "sunton_8048s043c", "cyd_2432s028r", "cyd_2432s028r_st7789",
-        "cyd_2432s028r_ili9342", "m5stack_tab5"}
+        "cyd_2432s028r_ili9342", "m5stack_tab5", "lcdwiki_es3c28p"}
     assert all(b["sources"] for b in listing["boards"])
     assert listing["home_assistant"] is True and listing["screens"] == []
 
