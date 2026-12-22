@@ -412,3 +412,61 @@ def test_it_listens_during_its_wake_sound_only_on_a_microphone_that_cancels_the_
     failing.service.apply_settings(ON)
     failing.service.stop()
     assert voice.LISTEN_DURING_WAKE_SOUND not in failing.env.split()
+
+
+def _hands_over(world: World) -> None:
+    source = world.root / "lva" / "linux_voice_assistant" / "satellite.py"
+    source.write_text(f"        if exists('/run/hadash/voice-realtime'):  # {voice.HANDOFF_MARK}\n")
+
+
+def test_realtime_voice_keeps_its_flag_only_on_a_satellite_that_hands_over(
+        tmp_path: Path) -> None:
+    """#241: the flag tells the patched satellite to leave its wake word to
+    the page. An unpatched one would start Home Assistant's pipeline as well,
+    so it never gets the flag; off, or the satellite off, takes it away."""
+    world = World(tmp_path)
+    world.service.apply_settings({**ON, "realtime": True})
+    assert not (world.run / "voice-realtime").exists()
+    assert world.service.report_fields()["voice"]["realtime"] is False
+    _hands_over(world)
+    world.service.ensure()
+    assert (world.run / "voice-realtime").exists() and world.service.realtime()
+    assert world.service.report_fields()["voice"]["realtime"] is True
+    world.service.apply_settings({**ON, "realtime": False})
+    assert not (world.run / "voice-realtime").exists()
+    world.service.apply_settings({**ON, "realtime": True})
+    assert (world.run / "voice-realtime").exists()
+    world.service.apply_settings({**ON, "realtime": True, "enabled": False})
+    assert not (world.run / "voice-realtime").exists()
+    world.service.stop()
+
+
+def test_a_handed_over_wake_word_opens_the_pages_session_and_nothing_else(
+        tmp_path: Path) -> None:
+    world = World(tmp_path)
+    _hands_over(world)
+    world.service.apply_settings({**ON, "realtime": True})
+    world.service.stop()
+    world.scripts.clear()
+    say = lambda state: world.service.heard(json.dumps({"event": "state", "data": {"state": state}}))
+    say("wake_word")
+    say("idle")             # the satellite's own, straight after: the page has the light
+    assert world.scripts == [voice.realtime_script()]
+    assert "homeframe-realtime" in world.scripts[0] and "homeframe-voice" not in world.scripts[0]
+    assert world.ducked == []   # the answer plays in the page: nothing is turned down
+    world.scripts.clear()
+    # Handed back (the provider failed): Home Assistant's run shows as always.
+    say("listening")
+    say("thinking")
+    say("idle")
+    assert [d["state"] for d in details(world)] == ["listening", "thinking", "idle"]
+
+
+def test_handing_back_asks_the_satellite_to_start_home_assistants_pipeline(
+        tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.service.hand_back()       # no socket: nothing to ask, nothing raised
+    socket = Socket([])
+    world.service._socket = socket
+    world.service.hand_back()
+    assert socket.sent == [{"command": "listening_start"}]

@@ -1205,6 +1205,10 @@ class ScreenAgent:
             self.av.apply_settings(directive.get("settings"))
         elif kind == "voice":
             self.voice.apply_settings(directive.get("settings"))
+        elif kind == "voice_handback":
+            # Realtime voice could not take this wake word (#241): Home
+            # Assistant's pipeline does.
+            self.voice.hand_back()
         elif kind == "looking":
             # Who's looking switched to or from this screen's camera: now.
             self.looking.apply_settings(directive.get("settings"))

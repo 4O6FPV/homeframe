@@ -211,6 +211,11 @@ export function bootRuntime({
   rt.presence = createPresence({ host: layer });
   // A tablet's voice satellite listening and answering (the app's events).
   rt.voice = createVoiceIndicator({ host: layer, presence: rt.presence });
+  // Realtime voice on a wall screen (#241): the agent says when the wake word
+  // was handed over; the session's code is loaded then (realtime-voice.js).
+  window.addEventListener('homeframe-realtime', (event) => {
+    import('./realtime-voice.js').then((m) => m.startRealtime(event.detail)).catch(() => {});
+  });
   // Intercom calls to and from this screen (the ring card and the call bar).
   // Their code is on demand (intercom-boot.js): mounted at this screen's first call.
   // `rt`: the doorbell's ring draws the door's camera with the board's own camera widget.

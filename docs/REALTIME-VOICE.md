@@ -124,15 +124,98 @@ text model to show the cascade's shape: local faster-whisper `base.en` on the
 CPU, the first streamed sentence, Piper's first audio, plus 0.5 s for
 Home Assistant's end-of-speech wait.
 
+## On a wall screen
+
+A Pi or PC wall screen (Homeframe's agent and its kiosk browser,
+[WALL-VOICE.md](WALL-VOICE.md)) uses realtime voice when the house turned it
+on, the screen is on the list and a key is stored
+(`voice/realtime/screens.py` `uses_realtime`, sent to the agent as
+`realtime` in its `voice` settings). The wake word is unchanged: the
+satellite hears it on the device.
+
+```
+satellite: wake word --> /run/hadash/voice-realtime? --yes--> no Home Assistant run;
+                                                              tells the agent (v2 state wake_word)
+agent: --> page (`homeframe-realtime`, voice.py realtime_script)
+page:  microphone (intercom-audio.js openMic, 16 kHz, echo cancellation)
+         --> WS /api/voice/realtime/session --> provider
+       <-- 24 kHz answer, played as it comes; `interrupt` stops it (barge-in)
+```
+
+- **The hand-over.** linux-voice-assistant has no switch for "hear the wake
+  word, start nothing", so the sound setup puts three lines into its `wakeup`
+  (lib/sound.sh `hadash_voice_realtime_handoff`, run with
+  `hadash_voice_no_actions` at every setup and update): while
+  `/run/hadash/voice-realtime` exists, it tells the peripherals it heard its
+  wake word, goes back to idle and returns. The agent keeps that file only
+  while the server says `realtime` **and** the installed satellite has those
+  lines (`hands_over`): an unpatched satellite with the file would start Home
+  Assistant's pipeline as well, and both would answer. The report's
+  `voice.realtime` says whether it hands over now; the admin says "Switches
+  over at this screen's next software update" while it does not.
+- **The page** (`frontend/src/runtime/realtime-voice.js`, loaded at the first
+  hand-over): the intercom's microphone path, opened at once; what is heard
+  before the socket opens is kept (about 4 s) and sent first. The answer is
+  played on its own 24 kHz audio context.
+- **Talking over it is the screen's decision** (`runtime/barge-in.js`), so it
+  works the same whichever backend answers: the screen owns the microphone
+  (the browser's echo cancellation on) and the speaker, and speech over a
+  playing answer (louder than the echo left in the microphone, about a fifth
+  of a second of it) stops every piece playing or queued, tells the server
+  `stop` (the provider is told to stop talking) and listens for the next
+  turn. What the provider still sends of the old answer is dropped. The
+  provider's own `interrupt`, when it hears it first, does the same. One
+  follow-up window, `FOLLOW_UP_MS` (8 s), for every backend.
+- **What the screen shows.** The edge light and pill are the satellite's
+  (`homeframe-voice` events, `source: realtime`): Listening…, the answer's
+  words while it speaks, Listening… again after it. The follow-up window
+  with nothing said and nothing answered ends it (`bye`); the server ends it
+  at five minutes.
+- **Falling back** (`screens.py`). The session refuses, and the server sends
+  the agent `voice_handback`, when realtime is off or the screen is not
+  listed (4403), no key is stored (4409), the provider failed in the last ten
+  minutes (4503) or fails to open now (4502); and when the provider breaks
+  off before any answer was heard, or the page has no microphone (it sends
+  `handback`). The agent then asks the satellite for `listening_start`, the
+  same as a button press: Home Assistant's pipeline takes the request. A
+  provider failure sends every listed screen to Home Assistant for ten
+  minutes; the admin shows when and why, and Test or Save tries again.
+- **The key** stays on the server: the page talks to Homeframe only.
+
+Proof (`scripts/realtime-voice-browser.sh`, CI step `realtime-browser`): the
+demo image, its kitchen wall's board in headless Chromium with a WAV as the
+microphone (`--use-file-for-fake-audio-capture`), the agent's own hand-over
+script, and the pretend provider (`HOMEFRAME_REALTIME_STUB=1`,
+`voice/realtime/stub.py`): Listening…, the answer played at 24 kHz, stopped
+when the WAV talks over it, the kitchen light switched through the wall's own
+gateway, the key never on the page. Live, once each on 2026-12-21 with the
+spoken, made-up "Turn on the kitchen light." against the demo house:
+
+| Provider | First sound after the wake word | Answer | Switched |
+|---|---|---|---|
+| OpenAI `gpt-realtime-2.1-mini` | 5.2 s (the request ended about 2 s after the wake word) | "Sure, let me check the kitchen controls…", then "All set, the kitchen main light is on." | `light.turn_on`, the kitchen wall's gateway |
+| Gemini `gemini-4-live` | 5.6 s | "I found two lights in the kitchen. Which one would you like to turn on?" | nothing (it asked) |
+
+The first answer of a conversation waits for the provider's socket (about two
+seconds of the above: the page keeps what it hears meanwhile), so it is
+slower than the measurements above, which opened the provider first.
+
 ## Not built yet
 
-- **The screen's side of a realtime session.** Nothing on a screen opens
-  `/api/voice/realtime/session` yet. The page's microphone path from the
-  intercom (#242, 16 kHz PCM16 over a socket) is the start; it needs a way to
-  begin (a tap on the voice pill, or handing over after the satellite's wake
-  word), playback of 24 kHz PCM that stops on `interrupt`, and echo
-  cancellation on a wall (PipeWire's echo-cancel module, untested). The admin
-  says screens keep Home Assistant's pipeline until then and does not offer
-  the screen list or the on switch.
+- **The first answer's wait for the provider's socket** (about 2 s): a
+  connection opened at the wake word, or kept warm, would save most of it.
+- **The same barge-in for Home Assistant's pipeline.** On a wall, Home
+  Assistant's answer is played by the satellite, not the page, and stopped
+  by its "stop" word; `barge-in.js` is ready for it once the answer plays in
+  the page (or the agent runs the same detector on the satellite's
+  microphone). Gemini has no "stop talking" message: our `interrupt` for it
+  does nothing, and the screen's drop of the rest of the old answer does the
+  work.
+- **Tablets and phones.** The Android and Apple apps' satellites still go to
+  Home Assistant; the admin offers wall screens only.
+- **A wall's echo canceling on the device.** The page asks the browser for
+  echo cancellation; a microphone array that cancels the speaker itself (the
+  reSpeaker's channel 0) helps further. Talking over an answer on a real
+  wall, with its speaker, is not tested yet.
 - Gemini's usage figures were not reported on the free tier in the runs above,
   so its spend is not estimated.

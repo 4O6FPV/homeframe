@@ -22,6 +22,8 @@ from homeframe.voice.realtime.providers import Event
 from tests.conftest import AdminClient, without_session
 
 ANDROID = {"platform": "android", "screen_state": "on", "agent_version": "0.3.0", "plugged": True}
+#: A wall screen's agent (no platform: a Pi).
+WALL = {"screen_state": "on", "agent_version": "0.7.30"}
 HOUSE = {
     "light.kitchen": Fact("light", "kitchen", None, "Kitchen light"),
     "lock.front_door": Fact("lock", "hall", None, "Front door"),
@@ -83,9 +85,11 @@ def screen(app, admin_client: AdminClient, monkeypatch) -> dict[str, str]:
                              ).status_code == 201
     token = admin_client.post("/api/panels/kitchen/token").json()["token"]
     with without_session(admin_client) as anon:
-        assert anon.post("/api/agent/report", json=ANDROID,
+        assert anon.post("/api/agent/report", json=WALL,
                          headers={"X-Panel-Token": token}).status_code == 200
     ctx = app.state.ctx
+    told: list[tuple[str, dict]] = []
+    monkeypatch.setattr(ctx.directives, "send", lambda panel_id, d: told.append((panel_id, d)) or 1)
     monkeypatch.setattr(ctx.permissions, "facts", HOUSE.get)
     called: list[tuple[str, str, dict]] = []
 
@@ -97,7 +101,7 @@ def screen(app, admin_client: AdminClient, monkeypatch) -> dict[str, str]:
                         lambda *a, **k: FakeProvider())
     FakeProvider.given = []
     FakeProvider.audio = []
-    return {"token": token, "called": called}  # type: ignore[dict-item]
+    return {"token": token, "called": called, "told": told}  # type: ignore[dict-item]
 
 
 def save(admin: AdminClient, **change) -> dict:
@@ -227,3 +231,118 @@ def test_the_screens_frames_reach_the_provider(app) -> None:
 
     assert asyncio.run(frames()) == [True, True, True, False, False]
     assert FakeProvider.audio == [b"\x00\x01" * 80]
+
+
+# --- a wall screen's side (the wake word handed over, and back) ---------------------------
+
+
+def _refused(admin: AdminClient, token: str) -> int:
+    with pytest.raises(WebSocketDisconnect) as closed:
+        with admin.raw.websocket_connect("/api/voice/realtime/session",
+                                         headers={"X-Panel-Token": token}):
+            pass
+    return closed.value.code
+
+
+def _handbacks(screen) -> list[str]:
+    return [panel for panel, d in screen["told"] if d == {"type": "voice_handback"}]
+
+
+def _agent_voice(admin: AdminClient, token: str) -> dict:
+    with without_session(admin) as anon:
+        return anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()["voice"]
+
+
+def test_the_wall_is_told_realtime_only_when_it_can_have_it(
+        admin_client: AdminClient, screen) -> None:
+    """Off, not listed, or no key: its wake word stays Home Assistant's."""
+    assert _agent_voice(admin_client, screen["token"])["realtime"] is False
+    save(admin_client)                               # on and listed, no key
+    assert _agent_voice(admin_client, screen["token"])["realtime"] is False
+    assert admin_client.get("/api/voice/realtime").json()["fallback"] == {"why": "no_key"}
+    screen["told"].clear()
+    save(admin_client, keys={"openai": FAKE_KEY})
+    assert _agent_voice(admin_client, screen["token"])["realtime"] is True
+    assert admin_client.get("/api/voice/realtime").json()["fallback"] is None
+    # Told at once, with its whole voice settings.
+    pushed = [d for panel, d in screen["told"] if d.get("type") == "voice"]
+    assert pushed and pushed[-1]["settings"]["realtime"] is True
+    screen["told"].clear()
+    save(admin_client, screens=[])
+    assert _agent_voice(admin_client, screen["token"])["realtime"] is False
+    assert [d["settings"]["realtime"] for panel, d in screen["told"]
+            if d.get("type") == "voice"] == [False]
+
+
+def test_only_wall_screens_are_offered(admin_client: AdminClient, screen) -> None:
+    assert admin_client.post("/api/panels", json={"id": "tab", "name": "Tab"}).status_code == 201
+    token = admin_client.post("/api/panels/tab/token").json()["token"]
+    with without_session(admin_client) as anon:
+        anon.post("/api/agent/report", json=ANDROID, headers={"X-Panel-Token": token})
+    choices = admin_client.get("/api/voice/realtime").json()["screen_choices"]
+    assert [c["id"] for c in choices] == ["kitchen"]
+    assert choices[0]["voice_on"] is False and choices[0]["hands_over"] is None
+    assert save(admin_client, screens=["kitchen", "tab"])["screens"] == ["kitchen"]
+
+
+def test_a_refused_session_hands_the_wake_word_back(admin_client: AdminClient, screen) -> None:
+    save(admin_client, enabled=False, keys={"openai": FAKE_KEY})
+    assert _refused(admin_client, screen["token"]) == 4403
+    save(admin_client, keys={"openai": ""})
+    assert _refused(admin_client, screen["token"]) == 4409
+    assert _handbacks(screen) == ["kitchen", "kitchen"]
+
+
+def test_a_provider_that_fails_sends_screens_to_home_assistant_for_a_while(
+        admin_client: AdminClient, screen, monkeypatch) -> None:
+    from homeframe.voice.realtime.providers import ProviderError
+
+    save(admin_client, keys={"openai": FAKE_KEY})
+    opened: list[int] = []
+
+    class Refusing(FakeProvider):
+        async def open(self, **_kw) -> None:
+            opened.append(1)
+            raise ProviderError("Incorrect API key provided")
+
+    monkeypatch.setattr(voice_realtime.realtime_providers, "make_provider",
+                        lambda *a, **k: Refusing())
+    assert _refused(admin_client, screen["token"]) == 4502
+    fallback = admin_client.get("/api/voice/realtime").json()["fallback"]
+    assert fallback["why"] == "failing" and "Incorrect API key" in fallback["detail"]
+    assert FAKE_KEY not in json.dumps(fallback)
+    # The next wake word goes straight to Home Assistant: the provider is not asked.
+    assert _refused(admin_client, screen["token"]) == 4503
+    assert opened == [1] and _handbacks(screen) == ["kitchen", "kitchen"]
+    # A save tries it again.
+    save(admin_client)
+    assert admin_client.get("/api/voice/realtime").json()["fallback"] is None
+
+
+def test_a_provider_that_breaks_off_before_answering_hands_back(
+        admin_client: AdminClient, screen) -> None:
+    save(admin_client, keys={"openai": FAKE_KEY})
+    FakeProvider.script = [Event("error", text="server_error")]
+    got = _talk(admin_client, screen["token"])
+    assert {"type": "error", "text": "server_error"} in got
+    assert _handbacks(screen) == ["kitchen"]
+    assert admin_client.get("/api/voice/realtime").json()["fallback"]["why"] == "failing"
+
+
+def test_a_page_without_a_microphone_hands_back(
+        admin_client: AdminClient, screen, monkeypatch) -> None:
+    save(admin_client, keys={"openai": FAKE_KEY})
+
+    class Waiting(FakeProvider):
+        async def open(self, **_kw) -> None:
+            """Ready, and silent until the screen says something."""
+
+    monkeypatch.setattr(voice_realtime.realtime_providers, "make_provider",
+                        lambda *a, **k: Waiting())
+    with admin_client.raw.websocket_connect("/api/voice/realtime/session",
+                                            headers={"X-Panel-Token": screen["token"]}) as ws:
+        ws.send_text(json.dumps({"type": "handback"}))
+        with pytest.raises(WebSocketDisconnect):
+            while True:
+                ws.receive_text()
+    assert _handbacks(screen) == ["kitchen"]

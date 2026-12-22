@@ -26,6 +26,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
 from homeframe.core.logging import get_logger
 from homeframe.voice.realtime import providers as realtime_providers
+from homeframe.voice.realtime import screens as realtime_screens
 from homeframe.voice.realtime.catalog import PROVIDERS
 from homeframe.voice.realtime.settings import RealtimeSettings, grant, settings_of
 
@@ -49,11 +50,31 @@ class SettingsBody(BaseModel):
 
 
 def _screens(ctx: AppContext) -> list[dict[str, Any]]:
+    """The screens that can use it: wall screens with Homeframe's agent. A
+    tablet's app has no realtime side yet and keeps Home Assistant's."""
+    from homeframe.panels.av import is_wall
+
     try:
         panels = ctx.panels.list()
     except Exception:  # noqa: BLE001 - no screens store: nothing to pick
         return []
-    return [{"id": p.id, "name": p.name, "kind": p.platform} for p in panels]
+    return [_screen(ctx, p) for p in panels if is_wall(p)]
+
+
+def _screen(ctx: AppContext, panel: Any) -> dict[str, Any]:
+    """A screen to pick, with whether its voice assistant is on (realtime
+    starts at its wake word) and whether it hands the wake word over now
+    (None: it has not said; False: its satellite has no hand-over yet)."""
+    from homeframe.panels.android import voice_settings
+
+    try:
+        voice_on = bool(voice_settings(panel, ctx).get("enabled"))
+    except Exception:  # noqa: BLE001 - a record of another shape: not on
+        voice_on = False
+    status = (getattr(ctx, "av", {}) or {}).get(panel.id, {}).get("voice") or {}
+    handing = status.get("realtime") if isinstance(status, dict) else None
+    return {"id": panel.id, "name": panel.name, "kind": panel.platform,
+            "voice_on": voice_on, "hands_over": handing}
 
 
 def _is_kid(ctx: AppContext, user: User) -> bool:
@@ -66,7 +87,8 @@ def _is_kid(ctx: AppContext, user: User) -> bool:
 def _public(ctx: AppContext) -> dict[str, Any]:
     return {**settings_of(ctx).to_public(),
             "providers": [p.public() for p in PROVIDERS],
-            "screen_choices": _screens(ctx)}
+            "screen_choices": _screens(ctx),
+            "fallback": realtime_screens.fallback(ctx)}
 
 
 @router.get("")
@@ -101,6 +123,10 @@ def put_settings(
     keys = {name: (value.strip() if isinstance(value, str) else None)
             for name, value in body.keys.items() if name in ("openai", "gemini")}
     store.save(chosen, keys=keys)
+    # A new key or provider is tried again at the next wake word.
+    realtime_screens.health_of(ctx).ok()
+    # Each screen whose `realtime` may have changed hears it now.
+    realtime_screens.tell_screens(ctx, [*before.screens, *chosen.screens])
     ctx.audit.record(
         actor=f"user:{admin.id}", action="voice.realtime", request=request,
         detail={"enabled": chosen.enabled, "provider": chosen.provider,
@@ -148,15 +174,18 @@ async def test_provider(
     except (realtime_providers.ProviderError, TimeoutError, OSError) as exc:
         log.info("realtime_voice_test_failed", provider=settings.provider,
                  kind=type(exc).__name__)
+        realtime_screens.health_of(ctx).failed(settings.provider, _failure(exc))
         return {"ok": False, "message": _failure(exc)}
     except Exception as exc:  # noqa: BLE001 - a refused key looks like a closed socket
         log.info("realtime_voice_test_failed", provider=settings.provider,
                  kind=type(exc).__name__)
+        realtime_screens.health_of(ctx).failed(settings.provider, "The provider refused.")
         return {"ok": False, "message": "The provider refused. Check the key and the model."}
     finally:
         await provider.close()
     if first is None:
         return {"ok": False, "message": "It answered without a voice."}
+    realtime_screens.health_of(ctx).ok(settings.provider)
     return {"ok": True, "first_audio_s": round(first, 2),
             "connect_s": round(sent - started, 2), "said": said[:300],
             "message": f"It started talking after {first:.1f} s: “{said[:200]}”"}
@@ -174,6 +203,12 @@ def _failure(exc: Exception) -> str:
 
 @router.websocket("/session")
 async def session(websocket: WebSocket) -> None:
+    """A wall screen's conversation, opened by its page after the wake word.
+
+    Refused, with the agent told to hand the request to Home Assistant's
+    pipeline (screens.py): a screen not listed or realtime off (4403), no
+    key (4409), a provider that failed in the last minutes (4503) or that
+    fails to open now (4502)."""
     ctx: AppContext = websocket.app.state.ctx
     if not ws_origin_allowed(websocket):
         await websocket.close(code=4403)
@@ -186,12 +221,21 @@ async def session(websocket: WebSocket) -> None:
         return
     store = settings_of(ctx)
     settings = store.get()
+    health = realtime_screens.health_of(ctx)
+
+    async def refuse(code: int) -> None:
+        realtime_screens.hand_back(ctx, panel)
+        await websocket.close(code=code)
+
     if not settings.enabled or panel.id not in settings.screens:
-        await websocket.close(code=4403)
+        await refuse(4403)
         return
     key = store.key(settings.provider)
     if not key:
-        await websocket.close(code=4409)
+        await refuse(4409)
+        return
+    if health.failing(settings.provider) is not None:
+        await refuse(4503)
         return
     from homeframe.voice.realtime.session import RealtimeSession
 
@@ -202,8 +246,10 @@ async def session(websocket: WebSocket) -> None:
         await talk.open()
     except Exception as exc:  # noqa: BLE001 - said to the screen, never the key
         log.info("realtime_voice_open_failed", panel=panel.id, kind=type(exc).__name__)
+        health.failed(settings.provider, _failure(exc) if isinstance(
+            exc, (realtime_providers.ProviderError, TimeoutError)) else "The provider refused.")
         await talk.close()
-        await websocket.close(code=4502)
+        await refuse(4502)
         return
     await websocket.accept()
     log.info("realtime_voice_started", panel=panel.id, provider=settings.provider)
@@ -235,6 +281,14 @@ async def session(websocket: WebSocket) -> None:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
         await talk.close()
+        if talk.handed_back:
+            realtime_screens.hand_back(ctx, panel)
+        elif talk.failed is not None:
+            # The provider broke off: the next wake words go to Home
+            # Assistant for a while, and this one too when nothing was said.
+            health.failed(settings.provider, talk.failed)
+            if not talk.answered:
+                realtime_screens.hand_back(ctx, panel)
         with contextlib.suppress(Exception):
             await websocket.close()
         log.info("realtime_voice_ended", panel=panel.id)

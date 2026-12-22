@@ -93,6 +93,16 @@ would notice adds a line here; the release moves them under a new version.
   recognized. A wall screen chimes when it keeps listening for a follow-up,
   and the Kid and Guest assistant keeps listening after its own questions.
   `tools/voice-compare.py` times each provider on the same made-up requests.
+- **Realtime voice on wall screens (#241):** pick the wall screens under
+  Settings → API and assistants → Voice assistant and turn realtime voice on.
+  The wake word is still heard on the screen; then the screen talks to OpenAI
+  or Gemini through the Homeframe server (the key never leaves the server),
+  plays the answer, and stops it when you talk over it, with the same
+  "Listening…" edge light. With no key, or when the provider fails, the
+  screen uses Home Assistant's voice pipeline for that request and the next
+  ten minutes, and the admin says why. A screen's satellite switches over at
+  its next software update. Tablets and phones keep Home Assistant's pipeline
+  for now.
 - **A tablet as a Bluetooth proxy (#241):** turn on **Bluetooth proxy** on an
   Android tablet's page under Screens and Home Assistant gets it as one more
   Bluetooth adapter through the ESPHome integration, as with an ESP32 proxy:

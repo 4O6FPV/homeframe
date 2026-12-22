@@ -27,6 +27,16 @@ This module is the agent's half:
   to the page with the state, for the pill, and nowhere else: not to the
   log, not to the report, not to the server.
 - **Mute** is a command on the same socket.
+- **Realtime voice** (#241, docs/REALTIME-VOICE.md): when the server says
+  `realtime` for this screen, the agent keeps `/run/hadash/voice-realtime`,
+  and the satellite (patched at install, lib/sound.sh
+  `hadash_voice_realtime_handoff`) says it heard its wake word and starts no
+  Home Assistant pipeline. The agent tells the page (`homeframe-realtime`),
+  which opens the server's realtime session with its own microphone and
+  plays the answer (frontend runtime/realtime-voice.js). When the server
+  says `voice_handback` (no key, or the provider failed), the satellite is
+  asked to start Home Assistant's pipeline for the request after all
+  (`listening_start`, the same as a button press).
 - **Its own volume.** The satellite has a playback level of its own (the
   media player Home Assistant shows), on top of the speaker's: the socket
   says it (`volume_status`), and the admin's speaker test plays at it, so
@@ -109,6 +119,13 @@ def page_script(state: str, text: str = "") -> str:
     )
 
 
+def realtime_script() -> str:
+    """The script that tells the page to open a realtime session: the wake
+    word was heard and the satellite left it to the page."""
+    return ("(()=>{window.dispatchEvent(new CustomEvent('homeframe-realtime',"
+            "{detail:{action:'start',source:'wall'}}));return 'ok'})()")
+
+
 def arguments(settings: dict, state_dir: Path, root: Path = VOICE_ROOT) -> list[str] | None:
     """The satellite's command line for these settings; None when they are
     not ones to run (a wake word that is not shipped, a name that is not an
@@ -177,6 +194,9 @@ def model_cutoff(root: Path, word: str) -> float | None:
 #: recorded either way.
 LISTEN_DURING_WAKE_SOUND = "--listen-during-wake-sound"
 
+#: What lib/sound.sh writes into the satellite's source with the hand-over.
+HANDOFF_MARK = "Homeframe: realtime voice (#241)"
+
 
 def env_text(args: list[str]) -> str:
     """`voice.env`: one line systemd splits on spaces. Every value passed a
@@ -230,6 +250,12 @@ class VoiceService:
         self._cancels_echo = cancels_echo
         self._dir = state_dir / "voice"
         self._flag = run_dir / "voice-on"
+        # Kept while the server says realtime voice for this screen: the
+        # patched satellite reads it at each wake word.
+        self._realtime_flag = run_dir / "voice-realtime"
+        # The satellite's `idle` straight after a handed-over wake word is
+        # not the page's business: the page's session has the light then.
+        self._skip_idle = False
         self._root = root or VOICE_ROOT
         self._emit = emit
         self._duck = duck
@@ -284,7 +310,7 @@ class VoiceService:
             return
         settings = {key: served.get(key) for key in
                     ("enabled", "wake_word", "second_wake_word", "device_name", "muted",
-                     "sensitivity")}
+                     "sensitivity", "realtime")}
         if settings == self._settings:
             return
         was = self._settings
@@ -339,6 +365,7 @@ class VoiceService:
             log.error("voice_flag_failed", error=str(exc))
             self._set("error", "write_failed")
             return
+        self._keep_realtime(bool(self._settings.get("realtime")))
         if self._sensitivity() or restart:
             self._signal()
         if self.service not in ("running", "starting"):
@@ -430,7 +457,49 @@ class VoiceService:
                 log.info("voice_install_requested")
         self._set("installing" if self._asked_install else "not_installed")
 
+    def realtime(self) -> bool:
+        """Whether a wake word here goes to the page's realtime session."""
+        return self._realtime_flag.exists()
+
+    def hands_over(self) -> bool:
+        """Whether the installed satellite has the realtime hand-over
+        (lib/sound.sh `hadash_voice_realtime_handoff`, done at every sound
+        setup and update). Without it the flag is never kept: the satellite
+        would start Home Assistant's pipeline and the page a session, and
+        both would answer."""
+        try:
+            source = (self._root / "lva" / "linux_voice_assistant" / "satellite.py").read_text()
+        except OSError:
+            return False
+        return HANDOFF_MARK in source
+
+    def _keep_realtime(self, on: bool) -> None:
+        on = on and self.hands_over()
+        try:
+            if on and not self._realtime_flag.exists():
+                self._realtime_flag.write_text("1")
+                log.info("voice_realtime", on=True)
+            elif not on and self._realtime_flag.exists():
+                self._realtime_flag.unlink()
+                log.info("voice_realtime", on=False)
+        except OSError as exc:
+            log.warning("voice_realtime_flag_failed", error=str(exc)[:120])
+
+    def hand_back(self) -> None:
+        """The server could not take the request by realtime voice: the
+        satellite starts Home Assistant's pipeline for it after all."""
+        with self._lock:
+            sock = self._socket
+        if sock is None:
+            return
+        try:
+            sock.send(json.dumps({"command": "listening_start"}))
+            log.info("voice_handback")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("voice_handback_failed", error=str(exc)[:120])
+
     def _off(self, why: str | None = None) -> None:
+        self._keep_realtime(False)
         if self._flag.exists():
             with contextlib.suppress(OSError):
                 self._flag.unlink()
@@ -603,7 +672,21 @@ class VoiceService:
         data = message.get("data") if isinstance(message.get("data"), dict) else {}
         event = message.get("event")
         if event == "state":
-            state = page_state(str(data.get("state")))
+            raw_state = str(data.get("state"))
+            if raw_state == "wake_word" and self.realtime():
+                # Handed to the page (the satellite started no pipeline).
+                self._skip_idle = True
+                if self._emit is not None:
+                    try:
+                        self._emit(realtime_script())
+                    except Exception:  # noqa: BLE001 - no page: nothing to answer on
+                        log.debug("voice_emit_failed")
+                return
+            state = page_state(raw_state)
+            if state == "idle" and self._skip_idle:
+                self._skip_idle = False
+                return
+            self._skip_idle = False
             if state is not None:
                 self._say(state)
         elif event == "lva_status":
@@ -664,7 +747,7 @@ class VoiceService:
         nothing, and a screen whose satellite was never on says nothing."""
         now = {"service": self.service, "why": self.why, "connected": self.connected,
                "installed": self.installed, "supported": self.supported(),
-               "volume": self.reply_level()}
+               "volume": self.reply_level(), "realtime": self.realtime()}
         if now == self._sent or (self._sent is None and self.service == "off"
                                  and not now["installed"]):
             return {}

@@ -24,7 +24,10 @@ export interface RealtimeSettings {
   sensitive: { by: string; at: string } | null;
   has_key: Record<string, boolean>;
   providers: VoiceProvider[];
-  screen_choices: { id: string; name: string; kind: string }[];
+  /** Wall screens: whether their voice assistant is on, and whether they hand the wake word over now. */
+  screen_choices: { id: string; name: string; kind: string; voice_on: boolean; hands_over: boolean | null }[];
+  /** Picked screens are on Home Assistant's pipeline instead, and why. */
+  fallback: { why: 'no_key' | 'failing'; at?: string; detail?: string } | null;
 }
 
 export interface RealtimeSave {

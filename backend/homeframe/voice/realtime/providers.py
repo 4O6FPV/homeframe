@@ -365,6 +365,11 @@ PROVIDER_CLASSES: dict[str, type[RealtimeProvider]] = {
 
 def make_provider(provider_id: str, key: str, model: str, *,
                   connect: Connect | None = None) -> RealtimeProvider:
+    from homeframe.voice.realtime import stub
+
+    if stub.chosen() in ("1", "fail") and connect is None:
+        # A test or demo server (stub.py): nothing leaves this machine.
+        return stub.StubRealtime(key, model, fail=stub.chosen() == "fail")  # type: ignore[return-value]
     cls = PROVIDER_CLASSES.get(provider_id)
     if cls is None:
         raise ProviderError(f"Unknown realtime provider {provider_id!r}")

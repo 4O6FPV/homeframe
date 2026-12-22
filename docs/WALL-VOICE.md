@@ -436,6 +436,13 @@ word when the answer asks something back (`continue_conversation`, with
 and stops talking at "stop". What depends on Home Assistant's version, and
 the opt-in realtime assistant, are in [REALTIME-VOICE.md](REALTIME-VOICE.md).
 
+**Realtime voice (#241).** When the house picks this screen for realtime
+voice, the agent keeps `/run/hadash/voice-realtime` and the satellite, patched
+at its sound setup (`hadash_voice_realtime_handoff`), leaves the wake word to
+the page, which talks to the server's realtime session; `voice_handback`
+gives the request back to Home Assistant's pipeline (`listening_start`). The
+whole path is in [REALTIME-VOICE.md](REALTIME-VOICE.md#on-a-wall-screen).
+
 ## Levels, from the admin and from the screen
 
 One setting per screen, `ScreenAv.speaker_volume`, `microphone_volume` (0 to

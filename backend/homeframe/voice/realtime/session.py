@@ -8,7 +8,9 @@ stays on the server, and so does the decision about what may be done.
 What crosses the screen's socket (api/voice_realtime.py):
 
 - screen -> server: binary frames of 16 kHz mono PCM16; text `{"type": "end"}`
-  (the microphone closed), `{"type": "stop"}` (a tap on the pill: stop talking).
+  (the microphone closed), `{"type": "stop"}` (a tap on the pill: stop talking),
+  `{"type": "bye"}` (the conversation is over), `{"type": "handback"}` (the page
+  has no microphone: Home Assistant's pipeline takes the request).
 - server -> screen: binary frames of 24 kHz mono PCM16 (the answer);
   `{"type": "interrupt"}` (the person talked over it: stop playing now),
   `{"type": "said", "text"}` (the answer's words, for the pill only),
@@ -59,6 +61,14 @@ class RealtimeSession:
         self._clock = clock
         self._now = now or (lambda: datetime.now().astimezone())
         self.caller = f"panel:{panel.id}"
+        #: Whether any of the answer's sound reached the screen, and the
+        #: provider's error when it broke off (api/voice_realtime.py falls
+        #: back to Home Assistant's pipeline on it, screens.py).
+        self.answered = False
+        self.failed: str | None = None
+        #: The page could not open its microphone: Home Assistant's
+        #: pipeline takes the request (the satellite has its own).
+        self.handed_back = False
 
     # --- who is speaking -------------------------------------------------------------
 
@@ -176,6 +186,7 @@ class RealtimeSession:
             if self._clock() - started > MAX_SESSION_S:
                 break
             if event.kind == "audio":
+                self.answered = True
                 await send(event.audio)
             elif event.kind == "speech_started":
                 # Barge-in: the screen stops playing at once; the provider
@@ -190,6 +201,7 @@ class RealtimeSession:
                 result = await self.on_tool_call(event)
                 await self.provider.tool_result(event.call_id, event.name, result)
             elif event.kind == "error":
+                self.failed = event.text[:160] or "The provider broke off."
                 await send({"type": "error", "text": event.text[:200]})
 
     async def take(self, message: bytes | str | None) -> bool:
@@ -212,6 +224,9 @@ class RealtimeSession:
         elif kind == "stop":
             await self.provider.interrupt()
         elif kind == "bye":
+            return False
+        elif kind == "handback":
+            self.handed_back = True
             return False
         return True
 

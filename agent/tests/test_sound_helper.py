@@ -188,7 +188,18 @@ SATELLITE = '''\
     def _request_timer_list(self) -> None:
         call_id = self.state.timer_sync.start_request()
         self.send_messages([TimerSync.get_timers_request(call_id)])
+
+    def wakeup(self, wake_word, detection=None) -> None:
+        self._pipeline_active = True
+        self._emit(LVAEvent.WAKE_WORD_DETECTED, self._detection_event_data(detection))
+        self.duck()
 '''
+HANDOFF = (
+    '        if __import__("os").path.exists("/run/hadash/voice-realtime"):'
+    '  # Homeframe: realtime voice (#241)\n'
+    "            self._pipeline_active = False\n"
+    "            self._emit(LVAEvent.IDLE)\n"
+    "            return\n")
 
 
 def _no_actions(root: Path, live: str = "1") -> subprocess.CompletedProcess:
@@ -215,15 +226,44 @@ def test_the_satellite_no_longer_asks_home_assistant_for_its_timer_list(tmp_path
     assert "            self._request_timer_list()\n" not in text
     assert text == SATELLITE.replace(
         "            self._request_timer_list()",
-        "            pass  # Homeframe: no Home Assistant action here (#258)")
+        "            pass  # Homeframe: no Home Assistant action here (#258)").replace(
+        "detection))\n", "detection))\n" + HANDOFF)
     assert "def _request_timer_list(self)" in text  # only the call
-    assert (tmp_path / "systemctl.log").read_text().split() == ["try-restart", "hadash-voice.service"]
+    # Started again for each change to its source (the two run together).
+    assert (tmp_path / "systemctl.log").read_text().split() == [
+        "try-restart", "hadash-voice.service"] * 2
     assert list(source.parent.iterdir()) == [source]
     # Again: nothing changes, and nothing is started again.
     (tmp_path / "systemctl.log").unlink()
     assert _no_actions(tmp_path).returncode == 0
     assert source.read_text() == text
     assert not (tmp_path / "systemctl.log").exists()
+
+
+def test_the_satellite_hands_its_wake_word_to_realtime_voice_only_with_the_flag(
+        tmp_path: Path) -> None:
+    """Realtime voice (#241): after it tells the peripherals it heard its wake
+    word, a satellite whose screen has realtime voice starts no Home
+    Assistant pipeline; the lines go in once, after the announcement."""
+    source = _satellite(tmp_path)
+    assert _no_actions(tmp_path).returncode == 0
+    text = source.read_text()
+    assert text.count("Homeframe: realtime voice (#241)") == 1
+    wake = text[text.index("    def wakeup"):]
+    assert wake.index("WAKE_WORD_DETECTED") < wake.index("voice-realtime") < wake.index(
+        "self.duck()")
+    assert _no_actions(tmp_path).returncode == 0
+    assert source.read_text() == text
+    # The agent's own check reads the same mark.
+    from hadash_agent.voice import HANDOFF_MARK
+
+    assert HANDOFF_MARK in text
+
+
+def test_a_satellite_without_the_wake_word_line_is_an_error(tmp_path: Path) -> None:
+    source = _satellite(tmp_path, SATELLITE.split("    def wakeup")[0])
+    assert _no_actions(tmp_path).returncode != 0
+    assert "voice-realtime" not in source.read_text()
 
 
 def test_an_image_being_built_starts_nothing_and_no_satellite_is_nothing_to_do(

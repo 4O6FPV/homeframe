@@ -599,6 +599,7 @@ class Plan:
         self.outage: list[str] = []
         self.tiles_sandbox: list[str] = []
         self.oidc_providers: list[str] = []
+        self.realtime_browser: list[str] = []
         self.android_notices: list[str] = []
         self.demo_drift: list[str] = []
         self.bundle: list[str] = []
@@ -669,6 +670,22 @@ OIDC_PROVIDERS_FILES = ("scripts/oidc-providers.sh", "tools/ci/oidc_e2e.py", "to
 
 def is_oidc_providers_trigger(path: str) -> bool:
     return path in OIDC_PROVIDERS_FILES
+
+
+# Realtime voice on a wall screen (#241, docs/REALTIME-VOICE.md): the server's
+# realtime code, the page's session and microphone, the agent's hand-over
+# script, and the check itself. The check (scripts/realtime-voice-browser.sh:
+# the demo image and headless Chromium with a WAV for a microphone, against
+# the pretend provider) runs when one changes.
+REALTIME_BROWSER_FILES = ("scripts/realtime-voice-browser.sh", "tools/ci/realtime_browser.py",
+                          "backend/homeframe/api/voice_realtime.py",
+                          "frontend/src/runtime/realtime-voice.js",
+                          "frontend/src/runtime/intercom-audio.js",
+                          "agent/hadash_agent/voice.py")
+
+
+def is_realtime_browser_trigger(path: str) -> bool:
+    return path in REALTIME_BROWSER_FILES or path.startswith("backend/homeframe/voice/realtime/")
 
 
 def is_tiles_sandbox_trigger(path: str) -> bool:
@@ -808,7 +825,7 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
     owner_files = set(set_owner_files(root)) if fast else set()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle", "outage", "tiles_sandbox", "oidc_providers", "android_notices", "i18n", "deb13", "esphome",
+                     "demo_drift", "workflows", "bundle", "outage", "tiles_sandbox", "oidc_providers", "realtime_browser", "android_notices", "i18n", "deb13", "esphome",
                      "shell", "addon", "hassfest"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
@@ -856,6 +873,8 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
             plan.tiles_sandbox.append(path)
         if is_oidc_providers_trigger(path):
             plan.oidc_providers.append(path)
+        if is_realtime_browser_trigger(path):
+            plan.realtime_browser.append(path)
         if is_android_notices_trigger(path):
             plan.android_notices.append(path)
         if is_demo_drift_trigger(path):
@@ -1240,6 +1259,13 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    if plan.oidc_providers else "identity providers (--full)")
     else:
         data["oidc_providers"] = ""
+    if plan.full.get("realtime_browser") or plan.realtime_browser:
+        data["realtime_browser"] = "1"
+        why.append(f"realtime voice in a browser: a wall's page against the pretend provider "
+                   f"({len(plan.realtime_browser)} file(s) realtime voice on a screen is made of)"
+                   if plan.realtime_browser else "realtime voice in a browser (--full)")
+    else:
+        data["realtime_browser"] = ""
     if plan.full.get("android_notices") or plan.android_notices:
         data["android_notices"] = "1"
         why.append(f"android notices: the apps' release classpaths resolved and licensing/android-deps.json, "

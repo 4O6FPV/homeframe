@@ -16,7 +16,7 @@ import { VoiceRealtime } from './VoiceRealtime';
 
 const mocked = voiceRealtimeApi as unknown as Record<'get' | 'save' | 'test', ReturnType<typeof vi.fn>>;
 /** What the nth save sent. */
-const sent = (n: number) => (mocked.save.mock.calls[n] ?? [])[0] as { keys: unknown; allow_sensitive: boolean };
+const sent = (n: number) => (mocked.save.mock.calls[n] ?? [])[0] as { keys: unknown; allow_sensitive: boolean; enabled: boolean; screens: string[] };
 
 const PROVIDERS = [
   { id: 'openai', name: 'OpenAI Realtime', mode: 'realtime', via: 'homeframe', models: ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1'], voices: ['marin', 'cedar'], free_tier: false },
@@ -25,8 +25,12 @@ const PROVIDERS = [
 ];
 const SETTINGS = {
   enabled: false, provider: 'openai', model: '', voice: '', screens: [], sensitive: null,
-  has_key: { openai: false, gemini: false }, providers: PROVIDERS, screen_choices: [],
+  has_key: { openai: false, gemini: false }, providers: PROVIDERS, screen_choices: [], fallback: null,
 };
+const WALLS = [
+  { id: 'p-1', name: 'Kitchen', kind: 'pi', voice_on: true, hands_over: true },
+  { id: 'p-2', name: 'Hall', kind: 'pc', voice_on: false, hands_over: null },
+];
 
 describe('VoiceRealtime', () => {
   beforeEach(() => {
@@ -66,5 +70,36 @@ describe('VoiceRealtime', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocked.save).toHaveBeenCalled());
     expect(sent(0).allow_sensitive).toBe(true);
+  });
+
+  it('turns realtime on for the screens picked, and says which cannot yet', async () => {
+    mocked.get.mockResolvedValue({ ...SETTINGS, has_key: { openai: true, gemini: false }, screen_choices: WALLS });
+    render(<VoiceRealtime />);
+    const kitchen = await screen.findByRole('checkbox', { name: 'Kitchen' });
+    expect((kitchen as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Use realtime voice/ }));
+    fireEvent.click(kitchen);
+    expect(screen.getByText(/Its voice assistant is off/)).toBeTruthy();
+    expect(screen.getByText(/Tablets and phones keep using/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.save).toHaveBeenCalled());
+    expect(sent(0).enabled).toBe(true);
+    expect(sent(0).screens).toEqual(['p-1']);
+  });
+
+  it('says when the screens fall back to Home Assistant, and why', async () => {
+    mocked.get.mockResolvedValue({
+      ...SETTINGS, enabled: true, screens: ['p-1'], screen_choices: [{ ...WALLS[0], hands_over: false }],
+      fallback: { why: 'failing', at: '2026-12-21T18:05:00+00:00', detail: 'The provider refused: quota.' },
+    });
+    render(<VoiceRealtime />);
+    expect(await screen.findByText(/because the provider failed: The provider refused: quota\./)).toBeTruthy();
+    expect(screen.getByText(/Switches over at this screen's next software update/)).toBeTruthy();
+  });
+
+  it('says a missing key sends the screens to Home Assistant', async () => {
+    mocked.get.mockResolvedValue({ ...SETTINGS, enabled: true, screens: ['p-1'], screen_choices: WALLS, fallback: { why: 'no_key' } });
+    render(<VoiceRealtime />);
+    expect(await screen.findByText(/no key is stored for this provider/)).toBeTruthy();
   });
 });

@@ -161,6 +161,9 @@ class VoiceReport(BaseModel):
     # Assistant shows), while it runs: its replies play at this level and
     # then the speaker's, and so does the speaker test.
     volume: int | None = Field(default=None, ge=0, le=100)
+    # Whether a wake word here goes to realtime voice now (#241): False while
+    # the server wants it means the satellite has no hand-over yet.
+    realtime: bool | None = None
 
 
 class SoundSetup(BaseModel):
@@ -251,10 +254,15 @@ def _tell_intercom(ctx: AppContext, panel: Any, before: tuple[bool, bool]) -> No
 
 def agent_voice(ctx: AppContext, panel: Panel) -> dict[str, Any]:
     """`voice` for a wall's agent: the tablet's shape (`android.voice_settings`,
-    its profile holds included), the wall's mute and its wake sensitivity."""
+    its profile holds included), the wall's mute and its wake sensitivity,
+    and `realtime`: its wake word goes to realtime voice (#241,
+    voice/realtime/screens.py) instead of Home Assistant's pipeline."""
+    from homeframe.voice.realtime.screens import uses_realtime
+
     settings = _settings(panel)
     return {**android.voice_settings(panel, ctx), "muted": settings.voice_muted,
-            "sensitivity": settings.wake_sensitivity}
+            "sensitivity": settings.wake_sensitivity,
+            "realtime": uses_realtime(ctx, panel)}
 
 
 def wanted(ctx: AppContext, panel: Panel) -> bool:

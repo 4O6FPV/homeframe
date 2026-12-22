@@ -376,6 +376,34 @@ class OidcProvidersTests(unittest.TestCase):
         self.assertIn('CI_OIDC_PROVIDERS=""', script[start:script.index("\n  fi\n", start)])
 
 
+class RealtimeBrowserTests(unittest.TestCase):
+    """Realtime voice on a wall screen in a real browser (scripts/realtime-voice-browser.sh,
+    #241) runs for what realtime voice on a screen is made of."""
+
+    def test_the_realtime_code_and_the_check_run_it(self) -> None:
+        for path in ("backend/homeframe/voice/realtime/session.py",
+                     "backend/homeframe/api/voice_realtime.py",
+                     "frontend/src/runtime/realtime-voice.js", "agent/hadash_agent/voice.py",
+                     "scripts/realtime-voice-browser.sh", "tools/ci/realtime_browser.py"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["realtime_browser"], "1")
+                self.assertTrue(any(w.startswith("realtime voice in a browser") for w in data["why"]))
+
+    def test_other_changes_do_not(self) -> None:
+        for path in ("backend/homeframe/voice/scoped.py", "docs/REALTIME-VOICE.md",
+                     "frontend/admin/components/automation/VoiceRealtime.tsx"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["realtime_browser"], "")
+
+    def test_full_runs_it_fast_does_not_and_ci_sh_has_the_step(self) -> None:
+        self.assertEqual(plan_for(full=True)["realtime_browser"], "1")
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('[ "${CI_REALTIME_BROWSER:-}" = 1 ] && step realtime-browser', script)
+        start = script.index('if [ "$FAST" -eq 1 ]; then\n    echo "ci.sh: --fast')
+        self.assertIn('CI_REALTIME_BROWSER=""', script[start:script.index("\n  fi\n", start)])
+
+
 class TilesSandboxTests(unittest.TestCase):
     """The custom tiles' sandbox spec (scripts/tiles-sandbox.sh, #42) runs for what the sandbox is made of."""
 

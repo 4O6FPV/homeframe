@@ -53,7 +53,10 @@ export function canUseMic(win = window) {
   return Boolean(win.isSecureContext && win.navigator?.mediaDevices?.getUserMedia);
 }
 
-async function openMic(win, onChunk) {
+/** The microphone at 16 kHz mono, as PCM16 chunks of 64 ms; also realtime
+ * voice's (realtime-voice.js). Echo cancellation on: what this page plays is
+ * taken out of what it hears, so a reply can be talked over. */
+export async function openMic(win, onChunk) {
   const stream = await win.navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
   });

@@ -187,7 +187,7 @@ def test_a_wall_is_a_voice_satellite_off_by_default(app, admin_client: AdminClie
     assert served == {"enabled": False, "wake_word": "okay_nabu",
                       "second_wake_word": "hey_jarvis", "name": None,
                       "device_name": "homeframe-kitchen", "muted": False,
-                      "sensitivity": None}
+                      "sensitivity": None, "realtime": False}
     on = admin_client.put("/api/panels/kitchen/voice", json={"enabled": True, "name": "kitchen"})
     assert on.status_code == 200, on.text
     assert sent[-1]["type"] == "voice"

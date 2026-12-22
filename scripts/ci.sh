@@ -569,7 +569,7 @@ else
   for line in "${CI_WHY[@]}"; do echo "  $line"; done
 
   if [ "$PREFLIGHT" -eq 1 ]; then
-    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""; CI_REALTIME_BROWSER=""
     KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""; CI_HASSFEST=""
     CI_ANDROID_NOTICES=""
@@ -580,14 +580,14 @@ else
   # --fast: the unit suites, lint, types and budgets as planned; the browser
   # steps wait for the merged batch's own run (docs/CI.md, "Fast").
   if [ "$FAST" -eq 1 ]; then
-    echo "ci.sh: --fast: no crawls, demo site, demo drift, outage check, custom tiles' sandbox, identity providers or Debian install; the tests this branch's changes reach, not the whole suites (not a deploy gate: no green record)"
-    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""
+    echo "ci.sh: --fast: no crawls, demo site, demo drift, outage check, custom tiles' sandbox, identity providers, realtime voice browser check or Debian install; the tests this branch's changes reach, not the whole suites (not a deploy gate: no green record)"
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""; CI_REALTIME_BROWSER=""
     KEYED_REUSED=()
   fi
   # --lint: only the cheap checks of the plan, here (run_steps stops after them).
   if [ "$LINT" -eq 1 ]; then
     echo "ci.sh: --lint: the cheap checks only, on this host (no runner, no record; then scripts/ci.sh --fast)"
-    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""; KEYED_REUSED=()
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""; CI_REALTIME_BROWSER=""; KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""; CI_IMAGE_MODE=none
     CI_ANDROID_NOTICES=""
     CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_HASSFEST=""
@@ -598,7 +598,7 @@ else
     CI_UIQA_MODE="${CI_UIQA_SET:-fast}"
     case "$CI_UIQA_MODE" in fast|full) ;; *) echo "ci.sh: --crawl-only crawls the fast or the full set (CI_UIQA_SET=$CI_UIQA_MODE)" >&2; exit 2 ;; esac
     echo "ci.sh: --crawl-only: $CRAWL_ONLY of the $CI_UIQA_MODE set, $CRAWL_REPEAT time(s)${CRAWL_LOAD:+, beside the load of $CRAWL_LOAD busy lane(s)} (not a deploy gate: no green record)"
-    CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""; KEYED_REUSED=()
+    CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; CI_OIDC_PROVIDERS=""; CI_REALTIME_BROWSER=""; KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""
     CI_ANDROID_NOTICES=""
     CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_FE_LINT_MODE=none; CI_FE_TSC=""
@@ -615,7 +615,7 @@ else
   plan_vars() {
     printf '%s\n' "$PLAN_SH"
     declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE ON_RED RED CI_DEB13 PREFLIGHT FULL \
-      CI_DEMO_DRIFT CI_OUTAGE CI_TILES_SANDBOX CI_OIDC_PROVIDERS CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_ESPHOME_CONFIG CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
+      CI_DEMO_DRIFT CI_OUTAGE CI_TILES_SANDBOX CI_OIDC_PROVIDERS CI_REALTIME_BROWSER CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_ESPHOME_CONFIG CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
       CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE CI_FE_LINT_MODE CI_FE_TSC CI_RUFF_MODE CI_ACTIONLINT CI_IMAGE_MODE \
       CI_SHELLCHECK CI_ADDON_LINT CI_HASSFEST CI_ANDROID_NOTICES \
       CI_REUSED_STEPS CI_UNNEEDED_STEPS CI_UIQA_FIRST CRAWL_ONLY CRAWL_REPEAT CRAWL_LOAD
@@ -690,7 +690,7 @@ else
      && [ "$CI_BACKEND_MODE" = none ] && [ "$CI_AGENT_MODE" = none ] && [ "$CI_DEB13" -eq 0 ] \
      && [ "${CI_UIQA_MODE:-none}" = none ] && [ "$CI_ADMIN_CRAWL" -eq 0 ] && [ "$CI_DEMO_SITE" -eq 0 ] \
      && [ -z "${CI_DEMO_DRIFT:-}" ] && [ -z "${CI_OUTAGE:-}" ] && [ -z "${CI_BUNDLE_BUDGET:-}" ] \
-     && [ -z "${CI_TILES_SANDBOX:-}" ] && [ -z "${CI_OIDC_PROVIDERS:-}" ] \
+     && [ -z "${CI_TILES_SANDBOX:-}" ] && [ -z "${CI_OIDC_PROVIDERS:-}" ] && [ -z "${CI_REALTIME_BROWSER:-}" ] \
      && [ -z "${CI_TRANSLATION_COVERAGE:-}" ] \
      && [ -z "${CI_ESPHOME_CONFIG:-}" ] && [ -z "${CI_ANDROID_NOTICES:-}" ] \
      && [ "$CI_HA_MODE" = none ] && [ "${CI_DOCS_MODE:-none}" = none ] && [ "${CI_IMAGE_MODE:-none}" = none ] \
@@ -1789,6 +1789,9 @@ run_steps() {
   # Signing in and out against real identity providers (#239): Keycloak and
   # Authentik in containers, this branch's server beside them.
   [ "${CI_OIDC_PROVIDERS:-}" = 1 ] && step oidc-providers env CI_CPU_SHARES="$CPU_SHARES" scripts/oidc-providers.sh "$LOGDIR/oidc-providers"
+  # Realtime voice on a wall screen (#241): the demo server and headless
+  # Chromium with a WAV for a microphone, against the pretend provider.
+  [ "${CI_REALTIME_BROWSER:-}" = 1 ] && step realtime-browser env CI_CPU_SHARES="$CPU_SHARES" scripts/realtime-voice-browser.sh "$LOGDIR/realtime-browser"
   [ "${CI_TRANSLATION_COVERAGE:-}" = 1 ] && step translation-coverage translation_coverage
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
   [ -n "${CI_HASSFEST:-}" ] && step hassfest hassfest_run

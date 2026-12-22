@@ -5,6 +5,11 @@
  * asks one made-up question. Locks, the garage and the alarm stay out of
  * reach unless an adult ticks the box here, and even then only for a voice
  * the house recognizes as a grown-up's. A key is never shown back.
+ *
+ * The on switch and the wall screens that use it: after its wake word a
+ * picked screen talks to the provider through the server (runtime
+ * realtime-voice.js). While no key is stored, or the provider just failed,
+ * the screens use Home Assistant's pipeline, and this says so and why.
  */
 
 import { useEffect, useState } from 'react';
@@ -34,6 +39,10 @@ export function VoiceRealtime() {
 
   const chosen = form.providers.find((p) => p.id === form.provider);
   const set = (change: Partial<RealtimeSettings>) => setForm({ ...form, ...change });
+  const pick = (id: string, on: boolean) => set({
+    screens: on ? [...form.screens.filter((s) => s !== id), id] : form.screens.filter((s) => s !== id),
+  });
+  const fallback = form.fallback;
 
   const save = async () => {
     setSaid({ tone: 'busy', message: t('admin.voiceRealtime.saving') });
@@ -120,7 +129,40 @@ export function VoiceRealtime() {
         />
         {form.sensitive?.at ? <p className="text-sm text-ink-2">{t('admin.voiceRealtime.sensitive.since', { date: new Date(form.sensitive.at).toLocaleDateString() })}</p> : null}
       </FieldGroup>
-      <Note>{t('admin.voiceRealtime.screensLater')}</Note>
+      <FieldGroup legend={t('admin.voiceRealtime.screens.title')} hint={t('admin.voiceRealtime.screens.hint')}>
+        <Check
+          label={t('admin.voiceRealtime.on')}
+          checked={form.enabled}
+          onChange={(e) => set({ enabled: e.target.checked })}
+        />
+        {form.screen_choices.length ? (
+          <ul className="grid gap-1">
+            {form.screen_choices.map((choice) => {
+              const picked = form.screens.includes(choice.id);
+              const note = !choice.voice_on
+                ? t('admin.voiceRealtime.screens.voiceOff')
+                : picked && form.enabled && choice.hands_over === false ? t('admin.voiceRealtime.screens.waiting') : '';
+              return (
+                <li key={choice.id}>
+                  <Check label={choice.name} checked={picked} disabled={!form.enabled} onChange={(e) => pick(choice.id, e.target.checked)} />
+                  {note ? <p className="text-sm text-ink-2">{note}</p> : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="text-sm text-ink-2">{t('admin.voiceRealtime.screens.none')}</p>}
+        <p className="text-sm text-ink-2">{t('admin.voiceRealtime.screens.tablets')}</p>
+      </FieldGroup>
+      {fallback ? (
+        <Note tone="alert">
+          {fallback.why === 'no_key'
+            ? t('admin.voiceRealtime.fallback.noKey')
+            : t('admin.voiceRealtime.fallback.failing', {
+              time: fallback.at ? new Date(fallback.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
+              detail: fallback.detail ?? '',
+            })}
+        </Note>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={save}>{t('admin.voiceRealtime.save')}</Button>
         {form.has_key[form.provider] ? <Button onClick={test}>{t('admin.voiceRealtime.test')}</Button> : null}

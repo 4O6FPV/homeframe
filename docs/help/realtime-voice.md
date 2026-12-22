@@ -38,7 +38,15 @@ Realtime voice is off on every new and upgraded Homeframe. To try it:
 
 The key stays encrypted on your Homeframe server. Screens never get it, it's never shown again, and it's never written to a log.
 
-**Screens.** For now, screens keep using Home Assistant's voice pipeline. Realtime conversations on a screen come in a later update; the server side and its safety rules are built and tested ([design](../REALTIME-VOICE.md)).
+**Screens.** Under **Screens**, tick **Use realtime voice on the screens picked below** and pick the wall screens (a Pi or a PC with Homeframe's screen software) that should use it, then **Save**. On a picked screen:
+
+- Say the wake word as always. The edge light shows **Listening…**, and you talk to the AI; its answer plays on the screen's speaker.
+- Talk over the answer to interrupt it. It stops and listens.
+- Ask something else straight after: it keeps listening for a few seconds after each answer.
+
+A screen needs its voice assistant on (the screen's **Microphone, speaker and camera** settings), and switches over at its next software update if its voice assistant was set up before this one; the list says so. Tablets and phones keep Home Assistant's voice pipeline for now.
+
+**When realtime can't answer**, the screen hands the request to Home Assistant's voice pipeline, so you still get an answer: when no key is stored, or when the provider refused or broke off. After a failure, the screens use Home Assistant for ten minutes, and the Voice assistant section says since when and why. **Test** or **Save** tries the provider again.
 
 ### Cost and privacy
 
@@ -58,5 +66,7 @@ The realtime assistant acts only through Homeframe, and every action is checked 
 ## Common problems
 
 - **Test says the provider refused**: check the key, and that the model is one your account can use.
+- **A screen answers with Home Assistant's voice instead**: look at the Voice assistant section. It says when the screens fell back and why (no key, or what the provider said).
+- **A screen doesn't hear you after the wake word**: its browser needs the microphone. Set up sound on the screen again from its **Microphone, speaker and camera** settings.
 - **Test is slow**: a free Gemini key can be slowed or limited when its daily allowance runs low.
 - **Fast conversation waits for the whole answer**: your text-to-speech doesn't stream. Update Piper, or use one that streams.

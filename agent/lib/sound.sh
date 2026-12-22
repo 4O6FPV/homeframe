@@ -206,7 +206,44 @@ hadash_voice_no_actions() {
     echo "    the voice satellite no longer asks Home Assistant for its timer list"
     [[ "$live" == 1 ]] && systemctl try-restart hadash-voice.service
   fi
-  grep -qxF -- "$quiet" "$file"
+  grep -qxF -- "$quiet" "$file" || return 1
+  # The other change to the pinned source, run wherever this one is.
+  hadash_voice_realtime_handoff "$root" "$live"
+}
+
+# hadash_voice_realtime_handoff [root] [live: 1|0]
+# Realtime voice (#241, docs/REALTIME-VOICE.md): while the agent keeps
+# /run/hadash/voice-realtime (the server turned realtime voice on for this
+# screen), a wake word starts no Home Assistant pipeline: the satellite says
+# it heard it and goes back to listening for it, and the page holds the
+# conversation with the server. linux-voice-assistant has no argument or
+# command for that, so three lines go into its `wakeup`, after it tells the
+# peripherals. Without the file it is the satellite as it was. The agent
+# keeps the file only where these lines are (voice.py `hands_over`).
+# Run with hadash_voice_no_actions, at every setup and after an update.
+hadash_voice_realtime_handoff() {
+  local root="${1:-$HADASH_VOICE_ROOT}" live="${2:-0}" file new
+  local heard='        self._emit(LVAEvent.WAKE_WORD_DETECTED, self._detection_event_data(detection))'
+  local mark='        if __import__("os").path.exists("/run/hadash/voice-realtime"):  # Homeframe: realtime voice (#241)'
+  [[ -e "$root/lva" ]] || return 0
+  file="$root/lva/linux_voice_assistant/satellite.py"
+  [[ -f "$file" && ! -L "$file" ]] || return 1
+  grep -qxF -- "$mark" "$file" && return 0
+  grep -qxF -- "$heard" "$file" || return 1
+  new="$(mktemp "$file.XXXXXX")" || return 1
+  if ! HEARD="$heard" MARK="$mark" awk '
+      { print }
+      $0 == ENVIRON["HEARD"] {
+        print ENVIRON["MARK"]
+        print "            self._pipeline_active = False"
+        print "            self._emit(LVAEvent.IDLE)"
+        print "            return"
+      }' "$file" > "$new" || ! chmod 0644 "$new" || ! mv -f "$new" "$file"; then
+    rm -f "$new"; return 1
+  fi
+  echo "    the voice satellite can hand its wake word to realtime voice"
+  [[ "$live" == 1 ]] && systemctl try-restart hadash-voice.service
+  grep -qxF -- "$mark" "$file"
 }
 
 # hadash_ensure_voice <source-dir> <user> <live: 1|0>
