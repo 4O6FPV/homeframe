@@ -214,6 +214,7 @@
     <string name="inbox_added">أُضيف: %1$s</string>
     <string name="inbox_rejected">رُفض: %1$s</string>
     <string name="share_title">مشاركة إلى Homeframe</string>
+    <string name="send_title">إرسال إلى شاشة</string>
     <string name="share_note_hint">أضف ملاحظة (اختياري)</string>
     <string name="share_inbox">صندوق البيت</string>
     <string name="share_inbox_detail">يُقرأ بحثًا عن أحداث وبنود قوائم ووجبات للموافقة عليها، أو ينتظر من يتصرف فيه.</string>

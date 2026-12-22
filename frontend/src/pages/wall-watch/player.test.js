@@ -21,6 +21,7 @@ import {
   clock,
   openPlayer as openOne,
   playTitle,
+  playlistGoesOn,
   youtubeEmbedUrl,
 } from './player.js';
 
@@ -86,6 +87,20 @@ describe('the small things', () => {
     expect(url.searchParams.get('start')).toBe('30');
     expect(youtubeEmbedUrl('not an id')).toBeNull();
     expect(youtubeEmbedUrl(`${VIDEO}?autoplay=0&x=`)).toBeNull();
+  });
+
+  it('embeds a playlist, alone or from one of its videos, and it ends after its last video', () => {
+    const LIST = 'PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf';
+    const alone = new URL(youtubeEmbedUrl(undefined, { list: LIST }));
+    expect(alone.pathname).toBe('/embed/videoseries');
+    expect(alone.searchParams.get('list')).toBe(LIST);
+    const within = new URL(youtubeEmbedUrl(VIDEO, { list: LIST }));
+    expect(within.pathname).toBe(`/embed/${VIDEO}`);
+    expect(within.searchParams.get('list')).toBe(LIST);
+    expect(youtubeEmbedUrl(undefined, { list: 'bad&list' })).toBeNull();
+    expect(playlistGoesOn({ playlist: ['a', 'b', 'c'], playlistIndex: 1 })).toBe(true);
+    expect(playlistGoesOn({ playlist: ['a', 'b', 'c'], playlistIndex: 2 })).toBe(false);
+    expect(playlistGoesOn({ playlist: null, playlistIndex: -1 })).toBe(false);
   });
 });
 

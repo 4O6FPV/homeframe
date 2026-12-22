@@ -8,9 +8,11 @@ itself is never here: the screen's page embeds YouTube's own player
 
 - `GET /api/media/youtube`: whether the feature is on, whether search is
   (a key is set), the screens a video can be sent to and the recent row.
-- `POST /api/media/youtube/play`: a link, a video id or a search result, to
-  this screen or the one named.
-- `GET /api/media/youtube/search`: with the household's own API key only.
+- `POST /api/media/youtube/play`: a link (a video or a playlist, any form),
+  a video id, a phone share's words or a search result, to this screen or
+  the one named.
+- `GET /api/media/youtube/search?kind=video|playlist`: with the household's
+  own API key only.
 - `GET /api/media/youtube/picture?url=`: a search result's picture, fetched
   by this server from YouTube's picture host and nowhere else (#240).
 - `DELETE /api/media/youtube/recent`: forget the row.
@@ -30,8 +32,9 @@ from homeframe.api.wallwatch import refused
 from homeframe.auth.deps import current_panel, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
-from homeframe.media.wallwatch import WatchRefused, youtube_id
+from homeframe.media.wallwatch import WatchRefused
 from homeframe.media.youtube import YouTubeError
+from homeframe.media.youtube_links import parse as parse_link
 
 router = APIRouter(prefix="/api/media/youtube", tags=["youtube"])
 
@@ -64,8 +67,10 @@ def youtube_status(
 
 
 class PlayBody(BaseModel):
-    # A YouTube link or a video id. Only the id (and a start time) is used.
-    url: str = Field(min_length=1, max_length=500)
+    # A YouTube link (a video, a playlist, a video in one), a video id, or a
+    # phone share's words with a link in them (media/youtube_links.py). Only
+    # the ids (and a start time) are used.
+    url: str = Field(min_length=1, max_length=2000)
     # The screen to play on; this screen where it is left out.
     screen: str | None = Field(default=None, max_length=64)
     # What a search result said of it, for the first moment and the recent row.
@@ -89,8 +94,9 @@ async def play(
     by = f"panel:{panel.id}" if panel is not None else f"user:{getattr(user, 'id', '')}"
     # Whether it has captions, where YouTube can say so in time (#240): the
     # player's CC button is then hidden for a video without any.
-    video = youtube_id(body.url)
-    captions = await ctx.youtube.captions_of(video) if video else None
+    found = parse_link(body.url)
+    video = found.video_id if found else None
+    captions = await ctx.youtube.captions_of(video) if video and not found.list_id else None
     try:
         item = await run_in_threadpool(
             ctx.youtube.play, target, body.url, by=by, title=body.title,
@@ -104,11 +110,12 @@ async def play(
 @router.get("/search")
 async def search(
     q: str = Query(min_length=1, max_length=100),
+    kind: str = Query(default="video", pattern="^(video|playlist)$"),
     ctx: AppContext = Depends(get_context),
     _user: User = Depends(require_viewer),
 ) -> dict:
     try:
-        return {"results": await ctx.youtube.search(q)}
+        return {"results": await ctx.youtube.search(q, kind)}
     except YouTubeError as exc:
         raise _failed(exc) from exc
 

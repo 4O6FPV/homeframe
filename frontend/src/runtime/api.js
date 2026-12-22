@@ -589,6 +589,10 @@ export function createApi() {
       postJson('/api/music/mode/mute', { muted, ...(room ? { room } : {}) }),
     /** `enqueue`: play, next, add or replace — into the session's queue. */
     musicModePlay: (uri, enqueue = 'play') => postJson('/api/music/mode/play', { uri, enqueue }),
+    /** YouTube Music through Music Assistant (backend api/music_youtube.py): whether it is there, its search, a pasted link. */
+    musicYoutube: () => getJson('/api/music/youtube', {}, 10_000),
+    musicYoutubeSearch: (q, { limit = 12 } = {}) => getJson('/api/music/youtube/search', { q, limit }, 60_000),
+    musicYoutubeLink: (text) => getJson('/api/music/youtube/link', { text }, 20_000),
     /** `action`: play_index, move (with `to`), remove or clear. */
     musicModeQueue: (action, { itemId, to } = {}) =>
       postJson('/api/music/mode/queue', {
@@ -722,7 +726,7 @@ export function createApi() {
     },
     youtubePlay: ({ url, screen = null, title = '', channel = '', live = false }) =>
       postJson('/api/media/youtube/play', { url, screen, title, channel, live }),
-    youtubeSearch: (q) => getJson('/api/media/youtube/search', { q }, 12_000),
+    youtubeSearch: (q, kind = 'video') => getJson('/api/media/youtube/search', { q, kind }, 12_000),
     youtubeClearRecent: () => sendJson('DELETE', '/api/media/youtube/recent'),
 
     async mediaHereState(state) {

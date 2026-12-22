@@ -16,7 +16,7 @@
   "youtube.untitled": "YouTube video",
   "youtube.live": "LIVE",
   "youtube.linkOnly": "Paste a YouTube link. Searching needs a YouTube API key, set in the admin under Settings.",
-  "youtube.notAVideo": "That is not a link to a YouTube video.",
+  "youtube.notAVideo": "That is not a link to a YouTube video or playlist.",
   "youtube.noScreen": "No screen in this house can play YouTube yet. In the admin, open a capable screen's Device page and turn on Allow YouTube videos.",
   "youtube.screenOff": "That screen does not play YouTube. Check Allow YouTube videos on its Device page in the admin.",
   "youtube.screenOffline": "That screen is not connected right now.",
@@ -26,5 +26,10 @@
   "youtube.searchKey": "YouTube did not accept the API key. Check it in the admin under Settings.",
   "youtube.searchNoKey": "Searching needs a YouTube API key, set in the admin under Settings.",
   "youtube.searchUnreachable": "YouTube did not answer the search. Check the server's internet connection.",
-  "youtube.failed": "That did not work. Try again."
+  "youtube.failed": "That did not work. Try again.",
+  "youtube.kinds": "What to search for",
+  "youtube.videos": "Videos",
+  "youtube.playlists": "Playlists",
+  "youtube.playlist": "PLAYLIST",
+  "youtube.untitledList": "YouTube playlist"
 }

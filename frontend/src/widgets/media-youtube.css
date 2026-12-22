@@ -88,3 +88,16 @@
   font-weight: 600;
   letter-spacing: 0.04em;
 }
+/* Videos or Playlists: each a search of its own. */
+.hd-yt__kinds { display: flex; gap: calc(6px * var(--hd-scale)); }
+.hd-yt__kind {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border-radius: var(--hd-radius-chip);
+  border: 1px solid var(--hd-border);
+  background: transparent;
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+}
+.hd-yt__kind[aria-pressed='true'] { border-color: var(--hd-accent); background: var(--hd-accent-soft); color: var(--hd-text); }

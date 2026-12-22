@@ -18,7 +18,8 @@ around that:
   default), so an answer is kept for `SEARCH_KEPT_S`, the day's searches are
   counted and stop at `DAILY_SEARCHES`, and a key YouTube says is used up is
   left alone until the quota's own midnight (Pacific time). Only videos that
-  may be embedded are asked for. A result carries the address of YouTube's
+  may be embedded are asked for; playlists are a search of their own, asked
+  only when somebody picks "Playlists". A result carries the address of YouTube's
   own small picture of the video (`thumbnail`), only ever on YouTube's
   picture host (`picture_url`).
 - **Search pictures through this server (#240).** The page does not load a
@@ -155,13 +156,26 @@ def thumbnail_url(snippet: dict[str, Any]) -> str | None:
     return None
 
 
+_LIST_ID = re.compile(r"[A-Za-z0-9_-]{12,64}")
+
+
 def _result(item: Any) -> dict[str, Any] | None:
-    """One of `search.list`'s items as the page lists it, YouTube's words unchanged."""
+    """One of `search.list`'s items as the page lists it, YouTube's words
+    unchanged: a video (`video_id`) or a playlist (`list_id`)."""
     if not isinstance(item, dict):
         return None
-    ident = item.get("id")
-    video = ident.get("videoId") if isinstance(ident, dict) else None
+    ident = item.get("id") if isinstance(item.get("id"), dict) else {}
+    video = ident.get("videoId")
+    listed = ident.get("playlistId")
     snippet = item.get("snippet") if isinstance(item.get("snippet"), dict) else {}
+    if isinstance(listed, str) and _LIST_ID.fullmatch(listed) and not video:
+        return {
+            "list_id": listed,
+            "title": str(snippet.get("title") or "")[:200],
+            "channel": str(snippet.get("channelTitle") or "")[:120],
+            "live": False,
+            "thumbnail": thumbnail_url(snippet),
+        }
     if not isinstance(video, str) or youtube_id(video) != video:
         return None
     return {
@@ -171,6 +185,17 @@ def _result(item: Any) -> dict[str, Any] | None:
         "live": snippet.get("liveBroadcastContent") == "live",
         "thumbnail": thumbnail_url(snippet),
     }
+
+
+def _ids(row: dict[str, Any]) -> dict[str, str]:
+    """A recent row's video and list ids, whichever it has."""
+    return {name: str(row[name]) for name in ("video_id", "list_id") if row.get(name)}
+
+
+def _key(row: dict[str, Any]) -> str:
+    """What makes a recent row the same play: its video, else its list."""
+    ids = _ids(row)
+    return ids.get("video_id") or (f"list:{ids['list_id']}" if ids.get("list_id") else "")
 
 
 class YouTubeService:
@@ -268,7 +293,7 @@ class YouTubeService:
             rows = self._col.get(RECORD_ID).get("recent") or []
         except RecordNotFound:
             return []
-        return [row for row in rows if isinstance(row, dict) and row.get("video_id")]
+        return [row for row in rows if isinstance(row, dict) and _key(row)]
 
     def _keep(self, rows: list[dict[str, Any]]) -> None:
         self._col.put(RECORD_ID, {"id": RECORD_ID, "recent": rows[:RECENT_KEPT]})
@@ -276,29 +301,33 @@ class YouTubeService:
     def recent(self) -> list[dict[str, Any]]:
         oldest = self._clock() - RECENT_DAYS * 86_400
         return [
-            {"video_id": row["video_id"], "title": str(row.get("title") or ""),
+            {**_ids(row), "title": str(row.get("title") or ""),
              "channel": str(row.get("channel") or ""), "live": bool(row.get("live"))}
             for row in self._stored() if float(row.get("at") or 0) >= oldest
         ]
 
     def played(self, panel_id: str, item: dict[str, Any]) -> None:
         """A video was sent to a screen (media/wallwatch.py), by any way in."""
-        video = item.get("video_id")
+        video = _key(item)
         if not video or not self.enabled():
             return
         with self._lock:
-            self._sent[panel_id] = video
+            # A list's row keeps the list's name: the player says each video's.
+            if video.startswith("list:"):
+                self._sent.pop(panel_id, None)
+            else:
+                self._sent[panel_id] = video
             oldest = self._clock() - RECENT_DAYS * 86_400
             rows = [row for row in self._stored() if float(row.get("at") or 0) >= oldest]
-            before = next((row for row in rows if row["video_id"] == video), {})
+            before = next((row for row in rows if _key(row) == video), {})
             entry = {
-                "video_id": video,
+                **_ids(item),
                 "title": str(item.get("title") or before.get("title") or "")[:200],
                 "channel": str(item.get("channel") or before.get("channel") or "")[:120],
                 "live": bool(item.get("live") or before.get("live")),
                 "at": self._clock(),
             }
-            self._keep([entry, *(row for row in rows if row["video_id"] != video)])
+            self._keep([entry, *(row for row in rows if _key(row) != video)])
 
     def titled(self, panel_id: str, title: str) -> None:
         """The screen's player said what it plays: the row gets its title."""
@@ -309,7 +338,7 @@ class YouTubeService:
                 return
             rows = self._stored()
             for row in rows:
-                if row["video_id"] == video and row.get("title") != title:
+                if _key(row) == video and row.get("title") != title:
                     row["title"] = title
                     self._keep(rows)
                     break
@@ -327,7 +356,9 @@ class YouTubeService:
             self._day, self._asked, self._used_up = day, 0, False
             self._looked = self._listed = 0
 
-    async def search(self, query: str) -> list[dict[str, Any]]:
+    async def search(self, query: str, kind: str = "video") -> list[dict[str, Any]]:
+        """Videos that may be embedded, or (`kind="playlist"`) playlists: one
+        search each, asked only when somebody picks it (100 units either way)."""
         if not self.enabled():
             raise YouTubeError("off", "YouTube on wall screens is off")
         key = self._secrets.get(API_KEY)
@@ -336,7 +367,8 @@ class YouTubeService:
         words = " ".join((query or "").split())[:100]
         if len(words) < 2:
             return []
-        asked = words.casefold()
+        kind = "playlist" if kind == "playlist" else "video"
+        asked = f"{kind}:{words.casefold()}"
         now = self._clock()
         with self._lock:
             self._count()
@@ -347,10 +379,14 @@ class YouTubeService:
             if self._used_up or self._asked >= DAILY_SEARCHES:
                 raise YouTubeError("quota", "Today's YouTube searches are used up")
             self._asked += 1
-        body = await self._get("search", {
-            "part": "snippet", "type": "video", "videoEmbeddable": "true",
-            "safeSearch": "moderate", "maxResults": SEARCH_RESULTS, "q": words,
-        }, key)
+        params: dict[str, Any] = {
+            "part": "snippet", "type": kind, "safeSearch": "moderate",
+            "maxResults": SEARCH_RESULTS, "q": words,
+        }
+        if kind == "video":
+            # Only asked of videos: YouTube refuses it with any other type.
+            params["videoEmbeddable"] = "true"
+        body = await self._get("search", params, key)
         found = [row for row in map(_result, body.get("items") or []) if row]
         with self._lock:
             self._answers[asked] = (now, found)

@@ -441,3 +441,33 @@ def test_another_address_is_refused_before_anything_is_asked_and_off_is_off() ->
         asyncio.run(it.service.picture(PICTURE))
     assert failed.value.code == "off"
     assert it.seen == []
+
+
+def test_playlists_are_a_search_of_their_own() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"items": [
+            {"id": {"playlistId": "PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"},
+             "snippet": {"title": "Road trip", "channelTitle": "Me"}},
+            {"id": {"playlistId": "bad"}, "snippet": {"title": "Short id"}},
+        ]})
+
+    it = make(handler=handler)
+    it.service.set_key(KEY)
+    found = asyncio.run(it.service.search("road trip", "playlist"))
+    assert found == [{"list_id": "PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", "title": "Road trip",
+                      "channel": "Me", "live": False, "thumbnail": None}]
+    params = dict(it.seen[0].url.params)
+    assert params["type"] == "playlist" and "videoEmbeddable" not in params
+    # Kept apart from the same words' videos.
+    asyncio.run(it.service.search("road trip"))
+    assert len(it.seen) == 2
+
+
+def test_a_playlist_played_is_in_the_row_by_its_list_and_keeps_its_name() -> None:
+    it = make()
+    listed = "PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"
+    it.service.played("kitchen", {"list_id": listed, "title": "Road trip"})
+    it.service.titled("kitchen", "The first video's title")
+    it.service.played("kitchen", {"list_id": listed})
+    assert it.service.recent() == [
+        {"list_id": listed, "title": "Road trip", "channel": "", "live": False}]

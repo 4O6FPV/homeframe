@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerCatalog } from '../core/i18n.js';
 import screenWords from '../i18n/en/screens.json';
-import { createYoutubePart, isVideo, thumbnail } from './media-youtube.js';
+import { createYoutubePart, isVideo, linkOf, thumbnail } from './media-youtube.js';
 
 registerCatalog('en', screenWords);
 
@@ -119,12 +119,12 @@ describe('search', () => {
     const part = mount({ search: true, screens: [DESK] });
     submit(part, 'live dj set');
     await flush();
-    expect(api.youtubeSearch).toHaveBeenCalledWith('live dj set');
+    expect(api.youtubeSearch).toHaveBeenCalledWith('live dj set', 'video');
     const rows = [...part._refs.results.children];
     expect(rows.map((row) => row.querySelector('.hd-yt__title').textContent)).toEqual(['A DJ Set', 'Another']);
     expect(rows[0].querySelector('.hd-yt__live').textContent).toBe('LIVE');
     expect(rows[1].querySelector('.hd-yt__live')).toBeNull();
-    expect(part._refs.resultsHost.querySelector('.hd-yt__sub').textContent).toBe('Results from YouTube');
+    expect(part._refs.resultsHost.querySelector('.hd-yt__sub span').textContent).toBe('Results from YouTube');
     rows[0].click();
     await flush();
     expect(api.youtubePlay).toHaveBeenCalledWith({
@@ -234,5 +234,38 @@ describe('the feature switched off while the page is open', () => {
     api.youtubeStatus.mockResolvedValue({ on: false });
     await part._refs.refresh();
     expect(part.hidden).toBe(true);
+  });
+});
+
+describe('playlists and shared links', () => {
+  const LIST = 'PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf';
+
+  it('takes a playlist, YouTube Music’s links and a link inside a share’s words', () => {
+    expect(isVideo(`https://www.youtube.com/playlist?list=${LIST}`)).toBe(true);
+    expect(isVideo('https://music.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(true);
+    expect(isVideo('Check this out https://youtu.be/dQw4w9WgXcQ?si=x', { ids: false })).toBe(true);
+  });
+
+  it('plays a result by its link, its list or its id', () => {
+    expect(linkOf({ list_id: LIST })).toBe(`https://www.youtube.com/playlist?list=${LIST}`);
+    expect(linkOf({ video_id: 'dQw4w9WgXcQ', list_id: LIST })).toBe(`https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=${LIST}`);
+    expect(linkOf({ video_id: 'dQw4w9WgXcQ' })).toBe('dQw4w9WgXcQ');
+  });
+
+  it('searches playlists when Playlists is picked, and marks them', async () => {
+    api.youtubeSearch.mockResolvedValue({ results: [{ list_id: LIST, title: 'Road trip', channel: 'Me' }] });
+    const part = mount({ search: true, screens: [DESK] });
+    submit(part, 'road trip');
+    await flush();
+    const chips = [...part._refs.kinds.querySelectorAll('button')];
+    expect(chips.map((chip) => chip.textContent)).toEqual(['Videos', 'Playlists']);
+    chips[1].click();
+    await flush();
+    expect(api.youtubeSearch).toHaveBeenLastCalledWith('road trip', 'playlist');
+    const row = part._refs.results.querySelector('.hd-yt__row');
+    expect(row.textContent).toContain('PLAYLIST');
+    row.click();
+    await flush();
+    expect(api.youtubePlay).toHaveBeenCalledWith(expect.objectContaining({ url: `https://www.youtube.com/playlist?list=${LIST}`, screen: 'desk' }));
   });
 });

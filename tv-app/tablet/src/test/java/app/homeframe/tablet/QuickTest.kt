@@ -266,4 +266,14 @@ class QuickTest {
         assertEquals(Outcome.RETRY, OutboxPolicy.outcome(429))
         assertEquals(Outcome.DROP, OutboxPolicy.outcome(404))
     }
+
+    @Test fun `a shared YouTube link goes to the send page, other words do not`() {
+        assertEquals("https://youtu.be/dQw4w9WgXcQ?si=x", YouTubeShare.link("Look! https://youtu.be/dQw4w9WgXcQ?si=x."))
+        assertEquals("https://music.youtube.com/playlist?list=PLx", YouTubeShare.link("https://music.youtube.com/playlist?list=PLx"))
+        assertEquals("www.youtube.com/shorts/dQw4w9WgXcQ", YouTubeShare.link("www.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertNull(YouTubeShare.link("https://example.com/watch?v=dQw4w9WgXcQ"))
+        assertNull(YouTubeShare.link("school flyer: pick up at 3"))
+        assertNull(YouTubeShare.link(null))
+        assertEquals("/send?text=Look+https%3A%2F%2Fyoutu.be%2Fx", YouTubeShare.sendPath("Look https://youtu.be/x"))
+    }
 }

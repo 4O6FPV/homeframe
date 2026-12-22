@@ -58,5 +58,12 @@
   "music.screenSound.why.unavailable": "its speaker is not available",
   "music.screenSound.why.own_speakers": "this screen keeps its own speakers here",
   "music.screenSound.ownMuted": "In {room}, the room’s speaker plays and this screen’s own speakers are muted, so every room matches.",
-  "music.screenSound.ownKept": "In {room}, this screen keeps its own speakers. They run ahead of the other rooms."
+  "music.screenSound.ownKept": "In {room}, this screen keeps its own speakers. They run ahead of the other rooms.",
+  "music.youtube.kind": "YouTube",
+  "music.youtube.fromLink": "From the link",
+  "music.youtube.looking": "Looking up the link…",
+  "music.youtube.untitled": "YouTube Music",
+  "music.youtube.notALink": "That is not a link to a YouTube song, album or playlist.",
+  "music.youtube.none": "Playing YouTube links on the speakers needs YouTube Music in Music Assistant.",
+  "music.youtube.failed": "Music Assistant did not answer. Try again."
 }

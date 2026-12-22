@@ -126,7 +126,13 @@ const { dashboardId, pageId } = readTarget();
 const config = readConfig();
 const mountPoint = document.getElementById('hd-root');
 
-if (!dashboardId) {
+if (config.surface === 'send') {
+  // "Send to a screen" (backend api/send.py): a phone's page of its own, not a
+  // board. Fetched only here, so no screen's start-up carries it (NFR-2).
+  import('../src/pages/send/index.js')
+    .then(({ mountSend }) => mountSend(mountPoint))
+    .catch((error) => reportBootFailure(mountPoint, error, bumpAttempt()));
+} else if (!dashboardId) {
   mountPoint.textContent = 'No dashboard specified.';
 } else {
   try {

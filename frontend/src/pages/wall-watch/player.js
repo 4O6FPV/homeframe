@@ -165,19 +165,26 @@ export function clock(seconds) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-/** The embed's address: the privacy-enhanced host, the video's id and nothing of the link's. */
-export function youtubeEmbedUrl(videoId, { start = 0, origin = globalThis.location?.origin ?? '', captions = false, language = '' } = {}) {
-  if (!/^[A-Za-z0-9_-]{11}$/.test(String(videoId))) return null;
+/**
+ * The embed's address: the privacy-enhanced host, the video's id (and its
+ * playlist's, `list`), nothing of the link's. A playlist alone plays from its
+ * first video (`videoseries`).
+ */
+export function youtubeEmbedUrl(videoId, { start = 0, origin = globalThis.location?.origin ?? '', captions = false, language = '', list = '' } = {}) {
+  const video = /^[A-Za-z0-9_-]{11}$/.test(String(videoId ?? '')) ? String(videoId) : null;
+  const listed = /^[A-Za-z0-9_-]{12,64}$/.test(String(list ?? '')) ? String(list) : null;
+  if (!video && !listed) return null;
   const query = new URLSearchParams({
     enablejsapi: '1', autoplay: '1', playsinline: '1', rel: '0', fs: '0', origin,
   });
+  if (listed) query.set('list', listed);
   if (start > 0) query.set('start', String(Math.floor(start)));
   // Captions (./captions.js), by the player's own parameters: shown from the
   // start where this screen has them on, and in the screen's language where
   // the video has that one, whenever they are shown.
   if (captions) query.set('cc_load_policy', '1');
   if (/^[a-z]{2,3}$/.test(language)) query.set('cc_lang_pref', language);
-  return `${YOUTUBE_ORIGIN}/embed/${videoId}?${query}`;
+  return `${YOUTUBE_ORIGIN}/embed/${video ?? 'videoseries'}?${query}`;
 }
 
 /**
@@ -670,9 +677,14 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   };
 }
 
+/** Whether a playlist has more after the video that just ended. */
+export function playlistGoesOn({ playlist, playlistIndex }) {
+  return Array.isArray(playlist) && playlist.length > 1 && Number(playlistIndex) < playlist.length - 1;
+}
+
 function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, target = globalThis }) {
   let captioned = Boolean(captions);
-  const src = youtubeEmbedUrl(item.video_id, { start: Number(item.start_s) || 0, captions: captioned, language: captionLanguage() });
+  const src = youtubeEmbedUrl(item.video_id, { start: Number(item.start_s) || 0, captions: captioned, language: captionLanguage(), list: item.list_id });
   const frame = el('iframe', { class: 'hd-watch__frame' });
   frame.setAttribute('title', t('wallWatch.youtubeFrame'));
   // Scripts and its own origin (the player needs both), and nothing that
@@ -682,6 +694,8 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, ta
   frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
   const info = {
     playerState: -1, currentTime: 0, duration: 0, volume: 100, muted: false, title: String(item.title ?? ''), live: Boolean(item.live),
+    // A playlist's videos and where in them it is, as the player says (`playlist`, `playlistIndex`).
+    playlist: null, playlistIndex: -1,
     // Whether it has captions: the server's word where YouTube told it (#240), else not known.
     hasCaptions: typeof item.captions === 'boolean' ? item.captions : null,
   };
@@ -712,14 +726,15 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, ta
       info.hasCaptions = true;
     }
     if ((data.event === 'infoDelivery' || data.event === 'initialDelivery') && data.info && typeof data.info === 'object') {
-      for (const key of ['playerState', 'currentTime', 'duration', 'volume', 'muted']) {
+      for (const key of ['playerState', 'currentTime', 'duration', 'volume', 'muted', 'playlist', 'playlistIndex']) {
         if (data.info[key] !== undefined && data.info[key] !== null) info[key] = data.info[key];
       }
       if (data.info.videoData?.title) info.title = String(data.info.videoData.title);
       // The player's own word for a live stream, where it gives one.
       if (typeof data.info.videoData?.isLive === 'boolean') info.live = data.info.videoData.isLive;
     }
-    if (info.playerState === 0) { onEnded(); return; }
+    // A playlist goes on to its next video by itself: it has ended only after its last.
+    if (info.playerState === 0 && !playlistGoesOn(info)) { onEnded(); return; }
     onChange();
   };
 

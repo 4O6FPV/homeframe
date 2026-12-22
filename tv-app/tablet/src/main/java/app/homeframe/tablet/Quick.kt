@@ -827,6 +827,11 @@ class ShareActivity : SheetActivity() {
             // Words, not a file: nothing to copy, and they go to the inbox only.
             words = ShareKind.words(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
             if (words.isEmpty()) { say(getString(R.string.share_unsupported)); finish(); return }
+            // A YouTube or YouTube Music link: played on a screen or the speakers ([SendActivity]).
+            if (YouTubeShare.link(words) != null) {
+                startActivity(Intent(this, SendActivity::class.java).putExtra(SendActivity.TEXT, words))
+                finish(); return
+            }
             if (!choices.inbox) { say(getString(R.string.share_no_inbox)); finish(); return }
             makeSheet()
             build()
@@ -1453,4 +1458,46 @@ class HouseholdWidget : AppWidgetProvider() {
             return v
         }
     }
+}
+
+/**
+ * Play a shared YouTube link (a video, a playlist, YouTube Music's) on a screen or the
+ * speakers: the server's "Send to a screen" page (`/send`, backend api/send.py) in a sheet,
+ * opened with the app's token, so the screens, the rooms, the music that is playing and
+ * every refusal (a Kid's hours, a guest's "queue only") are the server's, as in a phone's
+ * browser. Its own links open in the phone's browser.
+ */
+class SendActivity : SheetActivity() {
+    companion object { const val TEXT = "text" }
+
+    private var web: android.webkit.WebView? = null
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Prefs.init(this)
+        if (!Quick.usable(this)) { say(getString(R.string.quick_not_personal)); finish(); return }
+        val text = intent.getStringExtra(TEXT).orEmpty()
+        makeSheet()
+        // The page says its own title ("Send to a screen"): the sheet adds none.
+        val w = android.webkit.WebView(this)
+        w.contentDescription = getString(R.string.send_title)
+        w.settings.apply { javaScriptEnabled = true; domStorageEnabled = true }
+        w.setBackgroundColor(getColor(R.color.hf_card))
+        w.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                if (LinkPolicy.staysInApp(request.url.toString(), Personal.servers(), request.isRedirect)) return false
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                return true
+            }
+        }
+        val tall = (resources.displayMetrics.heightPixels * 0.7).toInt()
+        sheet.addView(w, LinearLayout.LayoutParams(MATCH_PARENT, tall))
+        sheet.addView(row(quiet(getString(R.string.quick_cancel)) { finish() }),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(12) })
+        web = w
+        w.loadUrl(Urls.kiosk(Personal.currentUrl(), YouTubeShare.sendPath(text), Prefs.panelToken))
+    }
+
+    override fun onDestroy() { web?.destroy(); web = null; super.onDestroy() }
 }

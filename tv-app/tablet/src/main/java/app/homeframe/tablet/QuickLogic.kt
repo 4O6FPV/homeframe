@@ -524,3 +524,22 @@ object LibraryPhotos {
     fun held(answer: JsonObject?): List<String> =
         (answer?.get("held") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
 }
+
+/**
+ * A YouTube or YouTube Music link shared from another app (the YouTube apps share words
+ * with the link in them): it goes to the server's "Send to a screen" page (`/send`,
+ * backend api/send.py), which plays it on a screen or the speakers. The server reads the
+ * link itself (media/youtube_links.py); this only tells one from other shared words.
+ */
+object YouTubeShare {
+    private val LINK = Regex(
+        """(?:https?://)?(?:(?:www|m|music)\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)/[^\s<>"']*""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** The first YouTube link in the shared words, or null. */
+    fun link(text: String?): String? = text?.take(2000)?.let { LINK.find(it)?.value?.trimEnd('.', ',', ';', ':', '!', '?', ')') }
+
+    /** The page's path with the shared words, for [Urls.kiosk] to add the app's token to. */
+    fun sendPath(text: String): String = "/send?text=" + java.net.URLEncoder.encode(text.take(2000), "UTF-8")
+}

@@ -158,6 +158,17 @@ would notice adds a line here; the release moves them under a new version.
   pieces around a code, an address or a rule are one message now (a new
   `sentence()` helper puts elements where the translation's placeholders
   are), and the chores' "by 6:00 PM" and "after 3:00 PM" can be translated.
+- **YouTube: playlists, search on the speakers, and sending from a phone:**
+  a YouTube playlist link (or a video in one) now plays on a wall screen,
+  every link form pastes (Shorts, `youtu.be`, YouTube Music, a link inside a
+  share's words), and search has a Playlists filter. Music mode gets a
+  **YouTube** filter and plays a pasted YouTube link on the speakers where
+  Music Assistant has YouTube Music. New **Send to a screen** page (`/send`)
+  for any phone's browser: paste or share a link, or search, then pick a
+  screen or a room. Installed from Chrome on Android it shows up in the share
+  sheet; on iPhone, paste the link or use a Shortcut. In the phone apps, a
+  YouTube link shared to Homeframe opens the same choices (Android's Share to
+  Homeframe, and a new share extension on iPhone, signed builds only).
 
 ## [0.3.7]
 

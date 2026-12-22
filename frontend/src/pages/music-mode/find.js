@@ -19,6 +19,13 @@ import { iconButton, row as listRow, textButton } from './parts.js';
 import { t } from '../../core/i18n.js';
 
 export const SEARCH_KINDS = ['', 'tracks', 'albums', 'artists', 'playlists'];
+/** YouTube Music's own filter, offered where Music Assistant has it (backend music/youtube_music.py). */
+export const YOUTUBE = 'youtube';
+
+/** Whether the field holds a YouTube or YouTube Music link (a share's words with one in them too). */
+export function hasYoutubeLink(text) {
+  return /(^|[/.\s])(youtube\.com|youtube-nocookie\.com|youtu\.be)\//i.test(String(text ?? ''));
+}
 
 /** Playlists, loaded once per screen and shared by the pane and the chooser. */
 function createPlaylistStore(api) {
@@ -194,6 +201,9 @@ export function createSearch({ api, controller, chooser, guest = null }) {
   // A guest adds songs one at a time (#67): songs are all it is shown.
   let kind = guest ? 'tracks' : '';
   let groups = {};
+  // YouTube Music through Music Assistant: its filter, and a pasted link's row.
+  let youtube = false;
+  let linked = null;
   let timer = 0;
   let run = 0;
   // The mic (core/voice-search.js): the words go in the field and search now.
@@ -212,23 +222,45 @@ export function createSearch({ api, controller, chooser, guest = null }) {
   kinds.hidden = Boolean(guest);
   const paintKinds = () => {
     if (guest) return;
-    kinds.replaceChildren(...SEARCH_KINDS.map((k) => el('button', {
+    const offered = youtube ? [...SEARCH_KINDS, YOUTUBE] : SEARCH_KINDS;
+    kinds.replaceChildren(...offered.map((k) => el('button', {
       class: 'hd-mm__kind',
       attrs: { type: 'button', 'aria-pressed': String(k === kind) },
-      text: k ? KIND_LABELS[k] : 'All',
-      on: { click: () => { kind = k; paintKinds(); paintResults(); } },
+      text: k === YOUTUBE ? t('music.youtube.kind') : k ? KIND_LABELS[k] : 'All',
+      on: {
+        click: () => {
+          const was = kind;
+          kind = k;
+          paintKinds();
+          // YouTube is a search of its own; leaving it, the house's search again.
+          if ((was === YOUTUBE) !== (k === YOUTUBE) && field.value.trim()) search(field.value.trim());
+          else paintResults();
+        },
+      },
     })));
   };
+  Promise.resolve(api.musicYoutube?.()).then((body) => {
+    youtube = Boolean(body?.available);
+    if (youtube) paintKinds();
+  }).catch(() => {});
 
   const paintResults = () => {
-    const shown = SEARCH_KINDS.filter(Boolean).filter((k) => (!kind || k === kind) && groups[k]?.length);
-    results.replaceChildren(...shown.map((k) => el('section', {
+    const narrowed = kind === YOUTUBE ? '' : kind;
+    const shown = SEARCH_KINDS.filter(Boolean).filter((k) => (!narrowed || k === narrowed) && groups[k]?.length);
+    const link = linked ? [el('section', {
+      class: 'hd-mm__group',
+      children: [
+        el('h4', { class: 'hd-mm__label', text: t('music.youtube.fromLink') }),
+        el('ul', { class: 'hd-mm__list', children: [resultRow(linked, { controller, chooser, guest })] }),
+      ],
+    })] : [];
+    results.replaceChildren(...link, ...shown.map((k) => el('section', {
       class: 'hd-mm__group',
       children: [
         el('h4', { class: 'hd-mm__label', text: KIND_LABELS[k] }),
         el('ul', {
           class: 'hd-mm__list',
-          children: groups[k].slice(0, kind ? 30 : 6).map((item) => resultRow(item, { controller, chooser, guest })),
+          children: groups[k].slice(0, narrowed ? 30 : 6).map((item) => resultRow(item, { controller, chooser, guest })),
         }),
       ],
     })));
@@ -237,15 +269,33 @@ export function createSearch({ api, controller, chooser, guest = null }) {
   const search = async (query) => {
     run += 1;
     const mine = run;
+    linked = null;
     if (!query) {
       groups = {};
       note.textContent = '';
       paintResults();
       return;
     }
+    // A pasted YouTube or YouTube Music link: the one thing it names, to play here.
+    if (hasYoutubeLink(query)) {
+      groups = {};
+      note.textContent = t('music.youtube.looking');
+      try {
+        const found = await api.musicYoutubeLink(query);
+        if (mine !== run) return;
+        linked = found?.item ? { ...found.item, name: found.item.name || t('music.youtube.untitled') } : null;
+        note.textContent = linked ? '' : t('music.youtube.notALink');
+      } catch (error) {
+        if (mine !== run) return;
+        note.textContent = error?.code === 'no_youtube_music' ? t('music.youtube.none')
+          : error?.code === 'not_youtube' ? t('music.youtube.notALink') : (error?.message || t('music.youtube.failed'));
+      }
+      paintResults();
+      return;
+    }
     note.textContent = 'Searching…';
     try {
-      const found = await api.musicSearch(query, { limit: 12 });
+      const found = kind === YOUTUBE ? await api.musicYoutubeSearch(query) : await api.musicSearch(query, { limit: 12 });
       if (mine !== run) return;
       groups = found?.results ?? {};
       const any = SEARCH_KINDS.some((k) => k && (!guest || k === kind) && groups[k]?.length);

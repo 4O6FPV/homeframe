@@ -1149,13 +1149,19 @@ class WallWatchService:
         the player's first moment and the "recently played" row; `captions`
         whether it has any, where YouTube said (#240, media/youtube.py
         `captions_of`), for the player's CC button."""
+        from homeframe.media.youtube_links import parse
+
         self._require(panel_id, youtube=True)
-        video = youtube_id(link)
-        if video is None:
+        # A video, a playlist or a video in one, in any form a link comes in
+        # (media/youtube_links.py); only the ids go to the screen.
+        found = parse(link)
+        if found is None:
             raise WatchRefused("not_youtube", "That is not a YouTube video link")
-        item: dict[str, Any] = {
-            "kind": "youtube", "video_id": video, "start_s": youtube_start(link),
-        }
+        item: dict[str, Any] = {"kind": "youtube", "start_s": found.start_s}
+        if found.video_id:
+            item["video_id"] = found.video_id
+        if found.list_id:
+            item["list_id"] = found.list_id
         if title:
             item["title"] = title[:200]
         if live:

@@ -259,6 +259,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Send to a screen: a shared YouTube link (ShareActivity hands it on) played on a
+             screen or the speakers, through the server's own /send page. Only from the app. -->
+        <activity
+            android:name=".SendActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="@string/send_title"
+            android:taskAffinity="app.homeframe.tablet.share"
+            android:theme="@style/Theme.HomeframeSheet"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
         <!-- Show a photo from the library (#122): from Quick add, an album of the house's
              picture library and one of its photos onto a chosen screen. Only from the app. -->
         <activity

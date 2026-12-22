@@ -1,0 +1,53 @@
+/* "Send to a screen" (/send, ./index.js): a phone's page, one column. Its
+   own stylesheet, fetched only by this page. */
+.hd-send {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  color: var(--hd-text);
+}
+.hd-send__title { margin: 0; font-size: 1.4rem; font-weight: 600; }
+.hd-send__form { display: flex; gap: 8px; }
+.hd-send__input { flex: 1; min-width: 0; min-height: var(--hd-touch-min, 48px); font-size: 1rem; }
+.hd-send__go,
+.hd-send__to {
+  min-height: var(--hd-touch-min, 48px);
+  padding: 0 16px;
+  border-radius: var(--hd-radius-chip, 12px);
+  border: 1px solid var(--hd-accent);
+  background: var(--hd-accent-soft);
+  color: var(--hd-text);
+  font: inherit;
+}
+.hd-send__to { border-color: var(--hd-border); background: var(--hd-surface-2); text-align: start; }
+.hd-send__to.is-primary { border-color: var(--hd-accent); background: var(--hd-accent-soft); }
+.hd-send__said, .hd-send__help { margin: 0; color: var(--hd-text-dim); }
+.hd-send__said:empty, .hd-send__help:empty { display: none; }
+.hd-send__said[data-tone='error'] { color: var(--hd-text); }
+.hd-send__chosen[hidden] { display: none; }
+.hd-send__where { display: flex; flex-direction: column; gap: 8px; }
+.hd-send__where:empty { display: none; }
+.hd-send__results, .hd-send__group { display: flex; flex-direction: column; gap: 8px; }
+.hd-send__heading { margin: 8px 0 0; font-size: 0.85rem; font-weight: 600; color: var(--hd-text-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.hd-send__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--hd-touch-min, 48px);
+  padding: 8px 12px;
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-chip, 12px);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  text-align: start;
+}
+.hd-send__chosen .hd-send__row { border-color: var(--hd-accent); }
+.hd-send__row .hd-yt__thumb { width: 96px; height: 54px; flex: none; border-radius: 6px; object-fit: cover; }
+.hd-send__cover { width: 48px; height: 48px; flex: none; border-radius: 6px; object-fit: cover; }
+.hd-send__words { display: flex; flex-direction: column; min-width: 0; }
+.hd-send__name { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hd-send__sub { color: var(--hd-text-dim); font-size: 0.9rem; }

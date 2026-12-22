@@ -11,10 +11,13 @@
  * else) comes through this server (backend api/youtube.py `picture`, #240),
  * only as its row nears the view:
  *
- * - **A link or an id** typed or pasted into the field plays at once.
+ * - **A link or an id** typed or pasted into the field plays at once: a
+ *   video, a Short, a playlist, YouTube Music's, or a phone share's words
+ *   with a link in them (the server reads it, backend media/youtube_links.py).
  * - **Words** are a search where the household's own YouTube API key is set
  *   in the admin (the server asks YouTube; the key never reaches a page).
- *   Results are YouTube's words and pictures as they came, and say so.
+ *   Results are YouTube's words and pictures as they came, and say so;
+ *   Videos or Playlists, each a search of its own.
  * - **Where**: this screen where it may, else (a phone, a Pi) the screens
  *   that may; with more than one, the card's "play on" sheet asks.
  * - **Recently played** in the house, with Clear.
@@ -34,13 +37,28 @@ registerCatalogLoaders(import.meta.glob(['../i18n/*/youtube.json', '!../i18n/en/
 export const styles = () => Promise.all([lazySheet(sheetUrl), loadCatalogs()]);
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const LINK = /(^|[/.])(youtube\.com|youtube-nocookie\.com|youtu\.be)\//i;
+const LINK = /(^|[/.\s])(youtube\.com|youtube-nocookie\.com|youtu\.be)\//i;
 
-/** Whether what was typed names one video: a YouTube link, or (`ids`) a bare id. */
+/**
+ * Whether what was typed is a YouTube link (a video, a Short, a playlist,
+ * YouTube Music's, or one inside a phone share's words), or (`ids`) a bare
+ * video id. The server reads it (backend media/youtube_links.py).
+ */
 export function isVideo(text, { ids = true } = {}) {
   const typed = String(text ?? '').trim();
-  if (!typed || /\s/.test(typed)) return false;
-  return LINK.test(typed) || (ids && VIDEO_ID.test(typed));
+  if (!typed) return false;
+  if (LINK.test(typed)) return true;
+  return ids && VIDEO_ID.test(typed);
+}
+
+/** What a result or a recent row plays: its link, its list, or its id. */
+export function linkOf(video) {
+  if (video?.url) return video.url;
+  if (video?.list_id) {
+    const list = encodeURIComponent(video.list_id);
+    return video.video_id ? `https://www.youtube.com/watch?v=${video.video_id}&list=${list}` : `https://www.youtube.com/playlist?list=${list}`;
+  }
+  return video?.video_id ?? '';
 }
 
 /** One of YouTube's pictures of a video (the server's own check is media/youtube.py `picture_url`). */
@@ -89,6 +107,9 @@ export function createYoutubePart({ status, api, here, ask }) {
   let screens = Array.isArray(status?.screens) ? status.screens : [];
   let canSearch = Boolean(status?.search);
   let busy = false;
+  // What a search asks for: videos, or playlists (a search of its own, asked only when picked).
+  let kind = 'video';
+  let lastQuery = '';
 
   const input = el('input', {
     class: ['hd-input', 'hd-yt__input'],
@@ -97,10 +118,11 @@ export function createYoutubePart({ status, api, here, ask }) {
   const go = el('button', { class: 'hd-yt__go', attrs: { type: 'submit' } });
   const said = el('div', { class: 'hd-yt__said', attrs: { role: 'status' } });
   const results = el('div', { class: 'hd-yt__list' });
+  const kinds = el('div', { class: 'hd-yt__kinds', attrs: { role: 'group', 'aria-label': t('youtube.kinds') } });
   const resultsHost = el('div', {
     class: 'hd-yt__group',
     attrs: { hidden: '' },
-    children: [el('div', { class: 'hd-yt__sub', text: t('youtube.results') }), results],
+    children: [el('div', { class: 'hd-yt__sub', children: [el('span', { text: t('youtube.results') }), kinds] }), results],
   });
   const recent = el('div', { class: 'hd-yt__list' });
   const clear = el('button', { class: 'hd-yt__clear', attrs: { type: 'button' }, text: t('youtube.clear') });
@@ -145,7 +167,7 @@ export function createYoutubePart({ status, api, here, ask }) {
     say(t('youtube.sending'));
     try {
       await api().youtubePlay({
-        url: video.url ?? video.video_id,
+        url: linkOf(video),
         screen: place.id,
         title: video.title ?? '',
         channel: video.channel ?? '',
@@ -178,8 +200,9 @@ export function createYoutubePart({ status, api, here, ask }) {
         el('span', {
           class: 'hd-yt__words',
           children: [
-            el('span', { class: 'hd-yt__title', text: video.title || t('youtube.untitled') }),
+            el('span', { class: 'hd-yt__title', text: video.title || t(video.list_id && !video.video_id ? 'youtube.untitledList' : 'youtube.untitled') }),
             video.live ? el('span', { class: 'hd-yt__live', text: t('youtube.live') }) : null,
+            video.list_id && !video.video_id ? el('span', { class: 'hd-yt__live', text: t('youtube.playlist') }) : null,
             video.channel ? el('span', { class: 'hd-yt__channel', text: video.channel }) : null,
           ],
         }),
@@ -195,10 +218,28 @@ export function createYoutubePart({ status, api, here, ask }) {
     recentHost.hidden = !list.length;
   }
 
+  function paintKinds() {
+    kinds.replaceChildren(...['video', 'playlist'].map((each) => {
+      const chip = el('button', {
+        class: 'hd-yt__kind',
+        attrs: { type: 'button', 'aria-pressed': String(each === kind) },
+        text: t(each === 'video' ? 'youtube.videos' : 'youtube.playlists'),
+      });
+      chip.addEventListener('click', () => {
+        if (kind === each) return;
+        kind = each;
+        paintKinds();
+        if (lastQuery) search(lastQuery);
+      });
+      return chip;
+    }));
+  }
+
   async function search(query) {
+    lastQuery = query;
     say(t('youtube.searching'));
     try {
-      const found = (await api().youtubeSearch(query))?.results ?? [];
+      const found = (await api().youtubeSearch(query, kind))?.results ?? [];
       results.replaceChildren(...found.map(row));
       resultsHost.hidden = !found.length;
       say(found.length ? '' : t('youtube.nothing'));
@@ -241,7 +282,8 @@ export function createYoutubePart({ status, api, here, ask }) {
   }
 
   paintField();
+  paintKinds();
   paintRecent(status?.recent);
-  root._refs = { input, form, go, said, results, resultsHost, recent, recentHost, clear, refresh, play };
+  root._refs = { input, form, go, said, results, resultsHost, kinds, recent, recentHost, clear, refresh, play };
   return root;
 }

@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4F00000000000000000000A0 /* HomeframeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F0000000000000000000036 /* HomeframeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4F00000000000000000001A0 /* HomeframeTVTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F0000000000000000000136 /* HomeframeTVTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4F00000000000000000002A0 /* HomeframeShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F0000000000000000000236 /* HomeframeShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,6 +55,13 @@
 			remoteGlobalIDString = 4F0000000000000000000110;
 			remoteInfo = HomeframeTV;
 		};
+		4F0000000000000000000222 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4F0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4F0000000000000000000212;
+			remoteInfo = HomeframeShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -64,6 +72,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				4F00000000000000000000A0 /* HomeframeWidgets.appex in Embed Foundation Extensions */,
+				4F00000000000000000002A0 /* HomeframeShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -102,6 +111,9 @@
 		4F0000000000000000000137 /* TVTopShelfInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = TVTopShelfInfo.plist; sourceTree = "<group>"; };
 		4F0000000000000000000138 /* HomeframeTV.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HomeframeTV.entitlements; sourceTree = "<group>"; };
 		4F000000000000000000013A /* HomeframeTVTopShelf.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HomeframeTVTopShelf.entitlements; sourceTree = "<group>"; };
+		4F0000000000000000000236 /* HomeframeShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HomeframeShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		4F0000000000000000000237 /* ShareInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = ShareInfo.plist; sourceTree = "<group>"; };
+		4F000000000000000000023A /* HomeframeShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HomeframeShare.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -174,6 +186,11 @@
 			path = HomeframeTVUITests;
 			sourceTree = "<group>";
 		};
+		4F0000000000000000000243 /* HomeframeShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HomeframeShare;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -233,6 +250,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4F0000000000000000000252 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -245,6 +269,7 @@
 				4F0000000000000000000041 /* HomeframeTests */,
 				4F0000000000000000000042 /* Shared */,
 				4F0000000000000000000043 /* HomeframeWidgets */,
+				4F0000000000000000000243 /* HomeframeShare */,
 				4F0000000000000000000044 /* HomeframeUITests */,
 				4F0000000000000000000145 /* Common */,
 				4F0000000000000000000140 /* HomeframeTV */,
@@ -266,6 +291,8 @@
 				4F0000000000000000000038 /* Homeframe.entitlements */,
 				4F0000000000000000000039 /* HomeframePush.entitlements */,
 				4F000000000000000000003A /* HomeframeWidgets.entitlements */,
+				4F0000000000000000000237 /* ShareInfo.plist */,
+				4F000000000000000000023A /* HomeframeShare.entitlements */,
 				4F0000000000000000000134 /* TVInfo.plist */,
 				4F0000000000000000000137 /* TVTopShelfInfo.plist */,
 				4F0000000000000000000138 /* HomeframeTV.entitlements */,
@@ -280,6 +307,7 @@
 				4F0000000000000000000030 /* Homeframe.app */,
 				4F0000000000000000000031 /* HomeframeTests.xctest */,
 				4F0000000000000000000036 /* HomeframeWidgets.appex */,
+				4F0000000000000000000236 /* HomeframeShare.appex */,
 				4F000000000000000000003B /* HomeframeUITests.xctest */,
 				4F0000000000000000000130 /* HomeframeTV.app */,
 				4F0000000000000000000131 /* HomeframeTVTests.xctest */,
@@ -305,6 +333,7 @@
 			);
 			dependencies = (
 				4F0000000000000000000023 /* PBXTargetDependency */,
+				4F0000000000000000000223 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4F0000000000000000000040 /* Homeframe */,
@@ -468,6 +497,27 @@
 			productReference = 4F000000000000000000013B /* HomeframeTVUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		4F0000000000000000000212 /* HomeframeShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4F0000000000000000000273 /* Build configuration list for PBXNativeTarget "HomeframeShare" */;
+			buildPhases = (
+				4F0000000000000000000264 /* Sources */,
+				4F0000000000000000000252 /* Frameworks */,
+				4F0000000000000000000265 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4F0000000000000000000243 /* HomeframeShare */,
+				4F0000000000000000000042 /* Shared */,
+			);
+			name = HomeframeShare;
+			productName = HomeframeShare;
+			productReference = 4F0000000000000000000236 /* HomeframeShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -486,6 +536,9 @@
 						TestTargetID = 4F0000000000000000000010;
 					};
 					4F0000000000000000000012 = {
+						CreatedOnToolsVersion = 26.2;
+					};
+					4F0000000000000000000212 = {
 						CreatedOnToolsVersion = 26.2;
 					};
 					4F0000000000000000000013 = {
@@ -525,6 +578,7 @@
 				4F0000000000000000000010 /* Homeframe */,
 				4F0000000000000000000011 /* HomeframeTests */,
 				4F0000000000000000000012 /* HomeframeWidgets */,
+				4F0000000000000000000212 /* HomeframeShare */,
 				4F0000000000000000000013 /* HomeframeUITests */,
 				4F0000000000000000000110 /* HomeframeTV */,
 				4F0000000000000000000111 /* HomeframeTVTests */,
@@ -591,6 +645,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4F0000000000000000000265 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -650,6 +711,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4F0000000000000000000264 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -682,6 +750,11 @@
 			isa = PBXTargetDependency;
 			target = 4F0000000000000000000110 /* HomeframeTV */;
 			targetProxy = 4F0000000000000000000124 /* PBXContainerItemProxy */;
+		};
+		4F0000000000000000000223 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4F0000000000000000000212 /* HomeframeShare */;
+			targetProxy = 4F0000000000000000000222 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -838,6 +911,48 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Homeframe.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Homeframe";
+			};
+			name = Release;
+		};
+		4F0000000000000000000286 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HomeframeShare.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/ShareInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4F0000000000000000000287 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HomeframeShare.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/ShareInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -1087,6 +1202,15 @@
 			buildConfigurations = (
 				4F0000000000000000000080 /* Debug */,
 				4F0000000000000000000081 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4F0000000000000000000273 /* Build configuration list for PBXNativeTarget "HomeframeShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4F0000000000000000000286 /* Debug */,
+				4F0000000000000000000287 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

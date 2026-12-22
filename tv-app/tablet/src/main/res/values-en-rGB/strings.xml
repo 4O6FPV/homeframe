@@ -205,6 +205,7 @@
     <string name="inbox_added">Added: %1$s</string>
     <string name="inbox_rejected">Rejected: %1$s</string>
     <string name="share_title">Share to Homeframe</string>
+    <string name="send_title">Send to a screen</string>
     <string name="share_note_hint">Add a note (optional)</string>
     <string name="share_inbox">Household inbox</string>
     <string name="share_inbox_detail">Read for events, list items and meals to approve, or waits for someone to act on it.</string>
